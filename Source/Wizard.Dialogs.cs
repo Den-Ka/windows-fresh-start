@@ -1,0 +1,261 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace WindowsFreshStart
+{
+    sealed partial class Wizard
+    {
+        // ───────────────────────────── Dialogs ─────────────────────────────
+
+        // Heading, lead text, a stretching content row, a notes row and the button bar (buttons are added right to left).
+        static StackPanel DialogLayout(Dialog dialog, string heading, string lead, out Grid layout)
+        {
+            layout = new Grid { Margin = new Thickness(28, 22, 28, 18) };
+            foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+                layout.RowDefinitions.Add(new RowDefinition { Height = height });
+            layout.Children.Add(new TextBlock { Text = heading, FontSize = Styles.DialogTitle, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            var leadText = new TextBlock { Text = lead, Foreground = WindowsTheme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 14) };
+            Place(leadText, 1, 0);
+            layout.Children.Add(leadText);
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            Place(bar, 4, 0);
+            layout.Children.Add(bar);
+            dialog.Root.Children.Add(layout);
+            return bar;
+        }
+
+        static void AddButton(StackPanel bar, ActionButton button) { bar.Children.Insert(0, button); }
+
+        void Message(string heading, string text)
+        {
+            var dialog = new Dialog(this, heading, 520, 240);
+            Grid layout;
+            var bar = DialogLayout(dialog, heading, text, out layout);
+            var close = dialog.Button(L.T("Понятно", "Got it"), "ok", true);
+            close.IsDefault = close.IsCancel = true;
+            AddButton(bar, close);
+            dialog.ShowDialog();
+        }
+
+        // Themed replacement for a Yes / No (/ Cancel) message box: "yes", "no", or null when the window is closed.
+        string Ask(string heading, string text, string yes, string no, bool yesIsDefault)
+        {
+            var dialog = new Dialog(this, heading, 520, 230);
+            Grid layout;
+            var bar = DialogLayout(dialog, heading, text, out layout);
+            var accept = dialog.Button(yes, "yes", yesIsDefault);
+            accept.MinWidth = 120;
+            accept.MinHeight = 36;
+            var decline = dialog.Button(no, "no", !yesIsDefault);
+            decline.Margin = new Thickness(0, 0, 8, 0);
+            (yesIsDefault ? accept : decline).IsDefault = true;
+            AddButton(bar, accept);
+            AddButton(bar, decline);
+            dialog.ShowDialog();
+            return dialog.Result;
+        }
+
+        bool Confirm(List<Step> queue)
+        {
+            var dialog = new Dialog(this, L.T("Применить изменения", "Apply changes"), 560, 470);
+            Grid layout;
+            var bar = DialogLayout(dialog, L.T("Применить ", "Apply ") + queue.Count + " " + Plural(queue.Count, L.T("действие", "action"), L.T("действия", "actions"), L.T("действий", "actions")) + "?",
+                L.T("Мастер выполнит всё сам: установит программы, удалит лишнее и изменит настройки. Если Windows разрешает что-то только вручную, это появится в итогах в самом конце.", "The app does everything itself: installs programs, removes clutter and changes settings. Anything Windows allows only by hand will be listed in the summary at the end."),
+                out layout);
+            var list = new Grid { VerticalAlignment = VerticalAlignment.Top };
+            list.ColumnDefinitions.Add(new ColumnDefinition());
+            list.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            foreach (var group in queue.GroupBy(s => s.Stage).OrderBy(g => g.Key))
+            {
+                int line = list.RowDefinitions.Count;
+                list.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var stageName = new TextBlock { Text = Stages[group.Key - 1], Margin = new Thickness(0, 5, 0, 5) };
+                var count = new TextBlock { Text = group.Count().ToString(), Foreground = WindowsTheme.Muted, Margin = new Thickness(0, 5, 0, 5) };
+                Place(stageName, line, 0);
+                Place(count, line, 1);
+                list.Children.Add(stageName);
+                list.Children.Add(count);
+            }
+            Place(list, 2, 0);
+            layout.Children.Add(list);
+            var notes = new List<string>();
+            if (queue.Any(s => s.Stage == Catalog.InstallStage)) notes.Add(L.T("Установка программ займёт от нескольких минут до получаса — зависит от интернета.", "Installing programs takes from a few minutes to half an hour, depending on your internet."));
+            if (queue.Any(s => ExplorerSteps.Contains(s.Id))) notes.Add(L.T("В конце Проводник перезапустится: открытые папки закроются.", "At the end File Explorer restarts: open folders will close."));
+            if (queue.Any(s => s.Id == "D16")) notes.Add(L.T("Сначала будет создана точка восстановления.", "A restore point is created first."));
+            if (notes.Count != 0)
+            {
+                var note = new TextBlock { Text = String.Join("\n", notes.Select(n => "•  " + n)), Foreground = WindowsTheme.Muted, FontSize = Styles.Small,
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = 500, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+                Place(note, 3, 0);
+                layout.Children.Add(note);
+            }
+            var start = dialog.Button(L.T("Начать", "Start"), "ok", true);
+            start.MinWidth = 120;
+            start.MinHeight = 36;
+            start.IsDefault = true;
+            var cancel = dialog.Button(L.T("Отмена", "Cancel"), null, false);
+            cancel.Margin = new Thickness(0, 0, 8, 0);
+            cancel.IsCancel = true;
+            AddButton(bar, start);
+            AddButton(bar, cancel);
+            dialog.ShowDialog();
+            return dialog.Result == "ok";
+        }
+
+        static bool SafeTarget(string target)
+        {
+            return target == "notepad.exe" || target == "netplwiz" || Regex.IsMatch(target ?? "", @"\Ams-settings:[A-Za-z0-9-]+(\?[A-Za-z0-9=%._-]*)?\z") ||
+                Regex.IsMatch(target ?? "", @"\Ahttps://[A-Za-z0-9.-]+(/[^\s""]*)?\z");
+        }
+
+        void Open(string target)
+        {
+            try
+            {
+                string launch = target == "notepad.exe" || target == "netplwiz" ? Path.Combine(Environment.SystemDirectory, Path.ChangeExtension(target, ".exe")) : target;
+                Process.Start(new ProcessStartInfo(launch) { UseShellExecute = true });
+            }
+            catch (Exception error) { Message(L.T("Не удалось открыть", "Could not open"), error.Message); }
+        }
+
+        internal Dialog BuildSummary()
+        {
+            var dialog = new Dialog(this, L.T("Итоги", "Summary"), 680, 600);
+            int done = results.Count(r => r.Kind == ResultKind.Applied);
+            int already = results.Count(r => r.Kind == ResultKind.Already);
+            var manual = results.Where(r => r.Kind == ResultKind.Manual || r.Kind == ResultKind.Info).ToList();
+            var failed = results.Where(r => r.Kind == ResultKind.Error || r.Kind == ResultKind.Blocked).ToList();
+            var restarts = results.Where(r => r.Kind == ResultKind.Restart).ToList();
+            string heading = manual.Count == 0 && failed.Count == 0 ? L.T("Всё готово", "All done") : manual.Count != 0 ? L.T("Почти готово", "Almost done") : L.T("Готово, но не всё", "Done, but not everything");
+            Grid layout;
+            var bar = DialogLayout(dialog, heading, L.T("Выполнено: ", "Done: ") + done + L.T(" · уже было настроено: ", " · already set: ") + already +
+                (manual.Count != 0 ? L.T(" · осталось сделать вам: ", " · left for you: ") + manual.Count : "") + (failed.Count != 0 ? L.T(" · не выполнено: ", " · not done: ") + failed.Count : "") +
+                (restartRequired ? L.T(". Чтобы всё вступило в силу, перезагрузите компьютер.", ". Restart the computer for everything to take effect.") : "."), out layout);
+            var list = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false, Focusable = false, Content = list };
+            Place(scroll, 2, 0);
+            layout.Children.Add(scroll);
+            Action<string, IEnumerable<RunResult>, ChipKind> section = (title, items, kind) => {
+                var entries = items.ToList();
+                if (entries.Count == 0) return;
+                list.Children.Add(new TextBlock { Text = title, FontSize = Styles.Heading, FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 16, 0, 8) });
+                var card = new CardPanel();
+                foreach (var entry in entries)
+                {
+                    var row = new RowPanel { Padding = new Thickness(14, 10, 12, 10), Separator = card.Count != 0 };
+                    row.Grid.ColumnDefinitions.Add(new ColumnDefinition());
+                    row.Grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    text.Children.Add(new TextBlock { Text = entry.Title, TextWrapping = TextWrapping.Wrap,
+                        Foreground = kind == ChipKind.Error ? WindowsTheme.Danger : WindowsTheme.Text });
+                    if (!String.IsNullOrWhiteSpace(entry.Text))
+                        text.Children.Add(new TextBlock { Text = entry.Text, Foreground = WindowsTheme.Muted, FontSize = Styles.Small,
+                            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+                    row.Put(text, 0);
+                    if (!String.IsNullOrEmpty(entry.Target) && SafeTarget(entry.Target))
+                    {
+                        string target = entry.Target;
+                        var open = new ActionButton { Text = L.T("↗ Открыть", "↗ Open"), Margin = new Thickness(12, 0, 0, 0) };
+                        open.Click += (s, e) => Open(target);
+                        row.Put(open, 1);
+                    }
+                    card.Add(row);
+                }
+                list.Children.Add(card);
+            };
+            section(L.T("Осталось сделать вам", "Left for you"), manual, ChipKind.Manual);
+            section(L.T("Не выполнено", "Not done"), failed, ChipKind.Error);
+            section(L.T("После перезагрузки", "After a restart"), restarts, ChipKind.Restart);
+            var applied = results.Where(r => r.Kind == ResultKind.Applied).ToList();
+            if (applied.Count != 0)
+            {
+                list.Children.Add(new TextBlock { Text = L.T("Выполнено", "Done"), FontSize = Styles.Heading, FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 16, 0, 8) });
+                list.Children.Add(new TextBlock { Text = String.Join("\n", applied.Select(r => "✓  " + r.Title)), Foreground = WindowsTheme.Success,
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 0, 0) });
+            }
+            var close = dialog.Button(L.T("Закрыть", "Close"), null, !restartRequired);
+            close.IsCancel = true;
+            AddButton(bar, close);
+            if (restartRequired && !preview)
+            {
+                var reboot = new ActionButton { Text = L.T("↻ Перезагрузить", "↻ Restart"), Primary = true, Margin = new Thickness(0, 0, 8, 0) };
+                reboot.Click += (s, e) => { dialog.Result = "ok"; dialog.Close(); Reboot(); };
+                AddButton(bar, reboot);
+            }
+            if (logPath != null)
+            {
+                var journal = new ActionButton { Text = L.T("Журнал", "Log"), Margin = new Thickness(0, 0, 8, 0) };
+                journal.Click += (s, e) => { try { Process.Start(new ProcessStartInfo(logPath) { UseShellExecute = true }); } catch (Exception) { } };
+                AddButton(bar, journal);
+            }
+            return dialog;
+        }
+
+        void ShowSummary()
+        {
+            if (results.Count == 0) return;
+            BuildSummary().ShowDialog();
+        }
+
+        void Reboot()
+        {
+            if (profileDirty) SaveProfile(true);
+            try
+            {
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5")
+                    { UseShellExecute = false, CreateNoWindow = true });
+                allowClose = true;
+                Dispatcher.BeginInvoke(new Action(Close));
+            }
+            catch (Exception error) { Message(L.T("Не удалось перезагрузить Windows", "Could not restart Windows"), error.Message); }
+        }
+
+        void ClosingWizard(object sender, CancelEventArgs e)
+        {
+            if (allowClose) return;
+            if (running)
+            {
+                e.Cancel = true;
+                status.Text = L.T("Дождитесь окончания текущего шага или нажмите «Остановить».", "Wait for the current step to finish or press “Stop”.");
+                return;
+            }
+            if (profileDirty && !preview)
+            {
+                var response = Ask(L.T("Сохранить выбор?", "Save your choices?"), L.T("Отметки и параметры будут выбраны так же при следующем запуске.", "Ticks and options will be the same next time."),
+                    L.T("Сохранить", "Save"), L.T("Не сохранять", "Don't save"), true);
+                if (response == null || (response == "yes" && !SaveProfile(false))) { e.Cancel = true; return; }
+            }
+            if (restartRequired && !preview &&
+                Ask(L.T("Перезагрузить компьютер?", "Restart the computer?"), L.T("Часть изменений вступит в силу только после перезагрузки.", "Some changes take effect only after a restart."), L.T("Перезагрузить", "Restart"), L.T("Позже", "Later"), false) == "yes")
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5")
+                        { UseShellExecute = false, CreateNoWindow = true });
+                }
+                catch (Exception error) { Message(L.T("Не удалось перезагрузить Windows", "Could not restart Windows"), error.Message); }
+            }
+            Write("SESSION", L.T("Мастер закрыт", "App closed"));
+        }
+
+    }
+}

@@ -1,0 +1,20 @@
+# Builds and archives
+*.exe
+*.zip
+*.rar
+
+# Personal data: saved choices, logs and lock screen pictures stay on this PC
+Build/Profile/*
+!Build/Profile/.gitkeep
+Build/Lock Backgrounds/*
+!Build/Lock Backgrounds/.gitkeep
+
+# Local notes
+README.ru.md
+EXECUTION_FLOW.md
+Доделать.txt
+Правки.txt
+Предложения.md
+Неудачные решения.md
+Source/Wallpaper prompts.md
+Source/Стандартная картинка.jpg

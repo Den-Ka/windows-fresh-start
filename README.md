@@ -1,0 +1,128 @@
+# Windows Fresh Start
+
+**Set up a freshly installed Windows the way you like it — in a few clicks, and again next time with one click.**
+
+You just reinstalled Windows. Now comes the boring part: hiding ads in the Start menu, turning on file extensions, moving the taskbar to the left, removing apps you never use, installing your browser, Discord, Steam and the rest. Next time you reinstall, you do it all again from memory.
+
+Windows Fresh Start does this for you. It shows everything on a few simple pages, you tick what you want, press **Apply**, and it does the work. It then remembers your choices, so after your next Windows install you just run it again — everything is already picked.
+
+![Prepare the system](Docs/screenshots/prepare.png)
+
+## What it can do
+
+The app has seven pages:
+
+| Page | What you can set |
+| --- | --- |
+| **Prepare the system** | Restore point, display layout and refresh rate, Windows language, keyboard layout, time zone, PC name, screen and sleep timers, sign-in without a PIN, activation check |
+| **Look and habits** | File Explorer, file extensions, hidden files, dark or light theme, taskbar, widgets, lock screen picture, Print Screen key, Sticky Keys |
+| **Start menu** | All apps list, recommendations, ads, web results in search, pins, folders next to the power button |
+| **Install programs** | Browser, archiver, graphics driver, Discord, Telegram, Steam, VLC, OBS and more — downloaded from official sources |
+| **Remove clutter** | Preinstalled apps you probably don't need: Copilot, Xbox apps, News, Weather, Teams, OneDrive, Edge and others |
+| **Privacy** | Advertising ID, diagnostics, tailored ads, search history, cloud search, lock screen notifications |
+| **Startup and background** | What starts with Windows, Edge background work, automatic Recycle Bin cleanup |
+
+![Look and habits](Docs/screenshots/look.png)
+
+### It starts from how your Windows is set up now
+
+Every switch and list first shows the **current** state of your Windows. Nothing changes until you tick a step and press **Apply**. The label on the right of each step tells you what is going on:
+
+- **Set** / **Installed** / **Done** — already the way you want it.
+- **Will change** / **Will be installed** — happens when you press Apply.
+- **Set up by hand** — Windows does not let apps change this. The summary at the end gives you an **Open** button that takes you straight to the right place.
+
+![Start menu, dark theme](Docs/screenshots/start-menu-dark.png)
+
+### Honest about what Windows allows
+
+Some things Windows only lets *you* change (for example, the default browser). The app never uses hacks to get around this: it tells you what is left and opens the right window for you.
+
+![Summary](Docs/screenshots/summary.png)
+
+### English and Russian
+
+The app starts in Russian if your Windows is in Russian, and in English otherwise. You can switch the language at any time in the list at the top left.
+
+## How to use it
+
+1. Download **Windows-Fresh-Start.zip** from the [Releases](../../releases) page.
+2. Extract the whole archive to any folder. It does not run from inside the archive.
+3. Run **Windows Fresh Start.exe** and allow it to run as administrator.
+   Windows may show a blue *“Windows protected your PC”* window, because the app is not signed with a paid certificate. Press **More info** → **Run anyway**.
+4. Go through the pages on the left, tick what you want, and press **Apply**.
+5. Tip: tick **Create a restore point** on the first page before your first run.
+
+Want to just look around? Start it with `--preview`: everything works the same, but Windows is not changed.
+
+## Keep your setup for next time
+
+Press **Save choices** (or agree when the app asks on closing). Your ticks and options are saved to `Profile\force-profile.json` **inside the app folder** — the app writes nothing to AppData or anywhere else.
+
+So the whole idea is simple:
+
+1. Set everything up once and save.
+2. Keep the folder — on a USB stick, in the cloud, on another drive.
+3. After your next Windows install, run it again and press **Apply**.
+
+## Your own lock screen pictures
+
+Put your pictures (`.jpg`, `.png`, `.bmp`) into the **Lock Backgrounds** folder next to the app. They appear on the **Look and habits** page under **Lock screen picture**. You can pick one, or let the app choose a random one. The file name becomes the caption under the picture.
+
+![Install programs](Docs/screenshots/install.png)
+
+## Add your own programs to install
+
+Programs are installed with **WinGet**, the package manager built into Windows. You can add any program it knows without changing code — just edit two text files in the `Steps` folder:
+
+1. Find the program's ID. In a command prompt run:
+   ```
+   winget search obsidian
+   ```
+2. In `Steps\windows.steps.json`, copy the block of any program (for example `"I05"`, VLC) and change:
+   - `Id` — a new unique ID, for example `"I40"`
+   - `Title` and `Description` — what you will see in the app
+   - `Group` — the heading it goes under, `Order` — its place in the list
+   - `Icon` — the logo file name (without `.png`)
+3. In `Steps\actions.json`, in the `"Installers"` section, add a line with the same ID:
+   ```json
+   "I40": { "Name": "^Obsidian", "Url": "https://obsidian.md", "Package": "Obsidian.Obsidian" },
+   ```
+   `Name` is how the program is called in Windows *Installed apps*, `Package` is the WinGet ID.
+4. Optional: put a square PNG logo into `Assets\Apps`, and add an English title and description to `Steps\windows.steps.en.json`.
+
+If the app shows **Catalog errors** on the first page after your edit, check the commas and quotes in the JSON.
+
+## If something goes wrong
+
+- Every run writes a log to `Profile\Logs` in the app folder.
+- If the app crashes, it saves a `crash-….log` file there too — that is the file to share when asking for help.
+- Before big changes, use the restore point step: Windows can roll everything back.
+
+## Requirements
+
+- Windows 10 or Windows 11
+- .NET Framework 4 (already part of Windows)
+- Administrator rights
+- Internet connection for installing programs
+
+## For developers
+
+The app is a single WPF window in C# 5, compiled with the `csc.exe` that ships with Windows — no Visual Studio or SDK needed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Source\build.ps1
+```
+
+This builds `Build\Windows Fresh Start.exe`. The whole catalog of steps lives in `Build\Steps`:
+
+- `windows.steps.json` — the steps, their pages, groups and options
+- `windows.steps.en.json` — English texts for the steps
+- `actions.json` — data for the handler: registry values, installers, apps to remove
+- `windows.ps1` — the handler that checks and applies every step
+
+Useful switches: `--validate` checks the catalog and reports missing translations, `--preview` opens the app without changing Windows, `--lang en|ru` picks the language for one run.
+
+---
+
+Program names and logos belong to their owners. Windows Fresh Start is not affiliated with Microsoft.

@@ -1,0 +1,245 @@
+{
+  "Registry": {
+    "E01": { "Этот компьютер": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", 1]], "Главная": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", 2]] },
+    "E02": { "Показывать": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideFileExt", 0]], "Скрывать": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideFileExt", 1]] },
+    "E03": { "Показывать": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Hidden", 1]], "Скрывать": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Hidden", 2]] },
+    "E04": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowRecent", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowRecent", 0, 1]] },
+    "E05": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowFrequent", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowFrequent", 0, 1]] },
+    "E06": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowCloudFilesInQuickAccess", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowCloudFilesInQuickAccess", 0, 1]] },
+    "E07": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSyncProviderNotifications", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowSyncProviderNotifications", 0, 1]] },
+    "E10": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel", "{20D04FE0-3AEA-1069-A2D8-08002B30309D}", 0, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\HideDesktopIcons\\NewStartPanel", "{20D04FE0-3AEA-1069-A2D8-08002B30309D}", 1, 1]] },
+    "E12": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "DisallowShaking", 0]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "DisallowShaking", 1]] },
+    "E14": {
+      "Тёмная": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 0], ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", 0]],
+      "Светлая": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 1], ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", 1]]
+    },
+    "U01": { "Слева": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "TaskbarAl", 0]], "По центру": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "TaskbarAl", 1]] },
+    "U04": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowTaskViewButton", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "ShowTaskViewButton", 0, 1]] },
+    "U05": { "Вкл": [["HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", null]], "Откл": [["HKLM:\\SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", 0]] },
+    "U06": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "NoPinningStoreToTaskbar", 1]],
+    "U09": {
+      "Вкл": [
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SilentInstalledAppsEnabled", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "PreInstalledAppsEnabled", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "OemPreInstalledAppsEnabled", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338388Enabled", 1, 1]
+      ],
+      "Откл": [
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SilentInstalledAppsEnabled", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "PreInstalledAppsEnabled", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "OemPreInstalledAppsEnabled", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338388Enabled", 0, 1]
+      ]
+    },
+    "U10": {
+      "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowRecentList", 1, 1], ["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "HideRecentlyAddedApps", null]],
+      "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowRecentList", 0, 1], ["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "HideRecentlyAddedApps", 1]]
+    },
+    "U11": {
+      "Вкл": [
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_IrisRecommendations", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackDocs", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_AccountNotifications", 1, 1]
+      ],
+      "Откл": [
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_IrisRecommendations", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackDocs", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_AccountNotifications", 0, 1]
+      ]
+    },
+    "U21": {
+      "Вкл": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", null], ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BingSearchEnabled", 1, 1]],
+      "Откл": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", 1], ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BingSearchEnabled", 0, 1]]
+    },
+    "U12": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", 0, 1]] },
+    "U13": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338389Enabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-338389Enabled", 0, 1]] },
+    "U14": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-310093Enabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "SubscribedContent-310093Enabled", 0, 1]] },
+    "U15": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, 1]] },
+    "U18": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings", "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings", "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK", 0, 1]] },
+    "U20": { "Выключена": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", 0]], "Включена": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", 1]] },
+    "P01": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0]] },
+    "P02": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0]] },
+    "P04": {
+      "Вкл": [["HKCU:\\Software\\Microsoft\\InputPersonalization", "RestrictImplicitTextCollection", 0, 0], ["HKCU:\\Software\\Microsoft\\InputPersonalization", "RestrictImplicitInkCollection", 0, 0]],
+      "Откл": [["HKCU:\\Software\\Microsoft\\InputPersonalization", "RestrictImplicitTextCollection", 1, 0], ["HKCU:\\Software\\Microsoft\\InputPersonalization", "RestrictImplicitInkCollection", 1, 0]]
+    },
+    "P06": { "Вкл": [["HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "AllowTelemetry", 1]], "Откл": [["HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection", "AllowTelemetry", null]] },
+    "P07": { "Вкл": [["HKCU:\\Software\\Microsoft\\Siuf\\Rules", "NumberOfSIUFInPeriod", null]], "Откл": [["HKCU:\\Software\\Microsoft\\Siuf\\Rules", "NumberOfSIUFInPeriod", 0]] },
+    "P08": { "Вкл": [["HKCU:\\Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy", "HasAccepted", 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy", "HasAccepted", 0]] },
+    "P09": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDeviceSearchHistoryEnabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDeviceSearchHistoryEnabled", 0, 1]] },
+    "P10": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsMSACloudSearchEnabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsMSACloudSearchEnabled", 0, 1]] },
+    "P11": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsAADCloudSearchEnabled", 1, 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsAADCloudSearchEnabled", 0, 1]] },
+    "P16": { "Вкл": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", null]], "Откл": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableAIDataAnalysis", 1]] },
+    "S05": { "Вкл": [["HKCU:\\Software\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", null]], "Откл": [["HKCU:\\Software\\Policies\\Microsoft\\Edge", "StartupBoostEnabled", 0]] },
+    "S06": { "Вкл": [["HKCU:\\Software\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", null]], "Откл": [["HKCU:\\Software\\Policies\\Microsoft\\Edge", "BackgroundModeEnabled", 0]] },
+    "U22": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "NoStartMenuMorePrograms", null]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "NoStartMenuMorePrograms", 1]] }
+  },
+  "Appx": {
+    "A01": ["Microsoft.549981C3F5F10"],
+    "A02": ["Microsoft.Copilot"],
+    "A03": ["Microsoft.MicrosoftOfficeHub"],
+    "A04": ["Microsoft.BingWeather"],
+    "A05": ["Microsoft.BingNews", "Microsoft.News"],
+    "A06": ["Microsoft.GamingApp"],
+    "A07": ["Microsoft.XboxGamingOverlay", "Microsoft.XboxGameOverlay"],
+    "A08": ["Microsoft.XboxIdentityProvider"],
+    "A09": ["Microsoft.GamingServices"],
+    "A10": ["Microsoft.Xbox.TCUI"],
+    "A11": ["Microsoft.XboxApp"],
+    "A12": ["Microsoft.MicrosoftSolitaireCollection"],
+    "A13": ["MSTeams", "MicrosoftTeams"],
+    "A14": ["Microsoft.SkypeApp"],
+    "A15": ["Microsoft.OutlookForWindows"],
+    "A16": ["microsoft.windowscommunicationsapps"],
+    "A17": ["Microsoft.YourPhone"],
+    "A18": ["Microsoft.Todos"],
+    "A19": ["Microsoft.MicrosoftStickyNotes"],
+    "A20": ["Clipchamp.Clipchamp"],
+    "A22": ["Microsoft.Paint"],
+    "A24": ["Microsoft.WindowsCamera"],
+    "A25": ["Microsoft.WindowsSoundRecorder"],
+    "A26": ["Microsoft.ZuneMusic"],
+    "A27": ["Microsoft.ZuneVideo"],
+    "A31": ["Microsoft.WindowsMaps"],
+    "A32": ["Microsoft.Microsoft3DViewer"],
+    "A33": ["Microsoft.MSPaint"],
+    "A34": ["Microsoft.WebMediaExtensions"],
+    "A35": ["Microsoft.GetHelp"],
+    "A36": ["Microsoft.WindowsFeedbackHub"],
+    "A37": ["Microsoft.Getstarted"],
+    "A43": [
+      "Microsoft.Windows.DevHome",
+      "MicrosoftCorporationII.MicrosoftFamily",
+      "Microsoft.People",
+      "Microsoft.Office.OneNote",
+      "Microsoft.MicrosoftJournal",
+      "Microsoft.MixedReality.Portal",
+      "Microsoft.Wallet",
+      "Microsoft.Messaging",
+      "Microsoft.OneConnect",
+      "Microsoft.Print3D",
+      "Microsoft.BingFinance",
+      "Microsoft.BingSports",
+      "Microsoft.BingTravel",
+      "Microsoft.BingFoodAndDrink",
+      "Microsoft.BingHealthAndFitness",
+      "Microsoft.Office.Sway"
+    ],
+    "A44": ["Microsoft.BingSearch"],
+    "A45": ["Microsoft.PowerAutomateDesktop"],
+    "A46": ["Microsoft.StartExperiencesApp"],
+    "F06": ["MicrosoftCorporationII.QuickAssist"]
+  },
+  "Features": {
+    "F01": { "Capability": "Media.WindowsMediaPlayer*" },
+    "F02": { "Capability": "XPS.Viewer*" },
+    "F03": { "Feature": "Printing-XPSServices-Features" },
+    "F04": { "Capability": "Print.Fax.Scan*" },
+    "F09": { "Feature": "SMB1Protocol" }
+  },
+  "Browsers": {
+    "Google Chrome": {
+      "Name": "^Google Chrome$",
+      "Url": "https://www.google.com/chrome/",
+      "Download": "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi",
+      "Signer": "Google LLC"
+    },
+    "Mozilla Firefox": { "Name": "^Mozilla Firefox", "Url": "https://www.mozilla.org/firefox/new/", "Package": "Mozilla.Firefox" },
+    "Brave": { "Name": "^Brave", "Url": "https://brave.com/download/", "Package": "Brave.Brave" },
+    "Opera": { "Name": "^Opera(?: Stable)?(?: |$)", "Url": "https://www.opera.com/download", "Package": "Opera.Opera" }
+  },
+  "Archivers": {
+    "7-Zip": { "Name": "^7-Zip", "Url": "https://www.7-zip.org/download.html", "Package": "7zip.7zip" },
+    "NanaZip": { "Name": "^NanaZip", "Url": "https://github.com/M2Team/NanaZip/releases", "Appx": "40174MouriNaruto.NanaZip", "Package": "M2Team.NanaZip" },
+    "WinRAR": { "Name": "^WinRAR", "Url": "https://www.rarlab.com/download.htm", "Package": "RARLab.WinRAR" }
+  },
+  "Installers": {
+    "I02": {
+      "Name": "^Discord$",
+      "Url": "https://discord.com/download",
+      "Download": "https://discord.com/api/download?platform=win&arch=x64",
+      "Extension": ".exe",
+      "Signer": "Discord Inc"
+    },
+    "I05": { "Name": "^VLC media player", "Url": "https://www.videolan.org/vlc/", "Package": "VideoLAN.VLC" },
+    "I06": { "Name": "^Notepad\\+\\+", "Url": "https://notepad-plus-plus.org/downloads/", "Package": "Notepad++.Notepad++" },
+    "I07": { "Name": "^Microsoft Visual Studio Code", "Url": "https://code.visualstudio.com/Download", "Package": "Microsoft.VisualStudioCode" },
+    "I08": {
+      "Name": "^Git version|^Git$",
+      "Url": "https://git-scm.com/install/windows",
+      "Package": "Git.Git",
+      "Override": "/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /COMPONENTS=gitlfs,assoc_sh"
+    },
+    "I09": { "Name": "PowerToys", "Url": "https://learn.microsoft.com/windows/powertoys/install", "Package": "Microsoft.PowerToys" },
+    "I10": { "Name": "^Steam$", "Url": "https://store.steampowered.com/about/", "Child": "steam.exe", "Package": "Valve.Steam" },
+    "I11": { "Name": "^Epic Games Launcher", "Url": "https://store.epicgames.com/download", "Child": "Portal\\Binaries\\Win64\\EpicGamesLauncher.exe", "Package": "EpicGames.EpicGamesLauncher" },
+    "I12": { "Name": "^GOG GALAXY", "Url": "https://www.gog.com/galaxy", "Package": "GOG.Galaxy" },
+    "I13": { "Name": "^Telegram Desktop", "Url": "https://desktop.telegram.org/", "Package": "Telegram.TelegramDesktop" },
+    "I14": { "Name": "^Spotify", "Url": "https://www.spotify.com/download/windows/", "Appx": "SpotifyAB.SpotifyMusic", "Store": "9NCBCSZSJRSB" },
+    "I15": { "Name": "^OBS Studio", "Url": "https://obsproject.com/download", "Package": "OBSProject.OBSStudio" },
+    "I16": { "Name": "^ShareX", "Url": "https://getsharex.com/downloads", "Package": "ShareX.ShareX" },
+    "I21": { "Name": "^qBittorrent", "Url": "https://www.qbittorrent.org/download", "Package": "qBittorrent.qBittorrent" },
+    "I25": {
+      "Name": "^Unity Hub",
+      "Url": "https://unity.com/download",
+      "Appx": "UnityTechnologies.UnityHub",
+      "Package": "Unity.UnityHub",
+      "Settings": [
+        { "Field": "EditorPath", "File": "%APPDATA%\\UnityHub\\secondaryInstallPath.json" },
+        { "Field": "ProjectsPath", "File": "%APPDATA%\\UnityHub\\projectDir.json", "Property": "directoryPath" }
+      ]
+    },
+    "I26": { "Name": "^JetBrains Rider", "Url": "https://www.jetbrains.com/rider/download/", "Child": "bin\\rider64.exe", "Package": "JetBrains.Rider" },
+    "I27": { "Name": "^GitHub Desktop", "Url": "https://desktop.github.com/download/", "Child": "GitHubDesktop.exe", "Package": "GitHub.GitHubDesktop" },
+    "I28": { "Name": "^Battle\\.net", "Url": "https://download.battle.net/en-us/desktop", "Child": "Battle.net.exe", "Package": "Blizzard.BattleNet" },
+    "I29": { "Name": "^Codex$", "Url": "https://apps.microsoft.com/detail/9PLM9XGG6VKS", "Appx": "OpenAI.Codex", "Store": "9PLM9XGG6VKS" },
+    "I30": {
+      "Name": "^Claude Code",
+      "Url": "https://claude.com/product/claude-code",
+      "Package": "Anthropic.ClaudeCode",
+      "Scope": "user",
+      "Command": "claude",
+      "Paths": ["%USERPROFILE%\\.local\\bin\\claude.exe", "%LOCALAPPDATA%\\Microsoft\\WinGet\\Links\\claude.exe"]
+    },
+    "I31": {
+      "Name": "^Radmin VPN",
+      "Url": "https://www.radmin-vpn.com/",
+      "Page": "https://www.radmin-vpn.com/",
+      "Link": "https://download\\.radmin-vpn\\.com/download/files/Radmin_VPN_[\\d.]+\\.exe",
+      "Signer": "Famatech",
+      "Arguments": "/VERYSILENT /NORESTART"
+    },
+    "I32": { "Name": "^SyncTrayzor", "Url": "https://syncthing.net/downloads/", "Package": "GermanCoding.SyncTrayzor" },
+    "F10": {
+      "Name": "^RustDesk",
+      "Url": "https://github.com/rustdesk/rustdesk/releases/latest",
+      "Release": "rustdesk/rustdesk",
+      "Asset": "^rustdesk-[\\d.]+-x86_64\\.msi$",
+      "Signer": "PURSLANE|RustDesk",
+      "Paths": ["%ProgramFiles%\\RustDesk\\rustdesk.exe"]
+    }
+  },
+  "Startup": {
+    "Disable": "^(Spotify|EpicGamesLauncher|MicrosoftEdgeAutoLaunch.*|OneDrive|com\\.squirrel\\.Teams\\.Teams|MSTeams|Teams|Opera Browser Assistant|Opera GX Browser Assistant|GogGalaxy|GOG Galaxy|Skype.*|CCleaner.*)$",
+    "Packages": "^(SpotifyAB\\.SpotifyMusic|MSTeams|MicrosoftTeams|Microsoft\\.OutlookForWindows)_"
+  },
+  "Pins": {
+    "Keep": "^(Paint|Блокнот|Notepad|Калькулятор|Calculator|Часы|Clock|Настройки|Параметры|Settings|Steam|Epic Games Launcher|Battle\\.net|Unity Hub|JetBrains Rider.*|Rider|Codex|Claude)$",
+    "Want": ["Paint", "Блокнот|Notepad", "Калькулятор|Calculator", "Часы|Clock", "Настройки|Параметры|Settings", "Unity Hub", "JetBrains Rider.*|Rider", "Steam", "Epic Games Launcher", "Battle\\.net", "Codex", "Claude"]
+  },
+  "GpuApps": "^(Steam|Epic Games Launcher|Battle\\.net|GOG GALAXY|Unity Hub|JetBrains Rider|OBS Studio)",
+  "Guides": {
+    "D19": [
+      "notepad.exe",
+      "1. Сохраните нужные открытые документы.\n2. В Блокноте нажмите шестерёнку в правом верхнем углу.\n3. В разделе «При запуске Блокнота» выберите «Начать новый сеанс»."
+    ]
+  },
+  "GuidesEn": {
+    "D19": [
+      "notepad.exe",
+      "1. Save any open documents you need.\n2. In Notepad, click the gear in the top right corner.\n3. Under \"When Notepad starts\", choose \"Start new session\"."
+    ]
+  }
+}
