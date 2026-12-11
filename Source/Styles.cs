@@ -139,7 +139,6 @@ namespace WindowsFreshStart
                 <Condition Property=""Tag"" Value=""armed""/>
               </MultiTrigger.Conditions>
               <Setter TargetName=""Track"" Property=""Background"" Value=""{DynamicResource Accent}""/>
-              <Setter TargetName=""Knob"" Property=""Fill"" Value=""{DynamicResource OnAccent}""/>
             </MultiTrigger>
             <Trigger Property=""IsEnabled"" Value=""False"">
               <Setter Property=""Foreground"" Value=""{DynamicResource Muted}""/>
