@@ -169,7 +169,7 @@ namespace WindowsFreshStart
             root.ColumnDefinitions.Clear();
             header.Children.Clear();
             header.RowDefinitions.Clear();
-            rows.Clear(); pages.Clear(); dropdowns.Clear(); toggles.Clear(); nav.Clear();
+            rows.Clear(); pages.Clear(); dropdowns.Clear(); toggles.Clear(); nav.Clear(); settingControls.Clear();
             currentWallpaperTile = null;
             wallpaperRequested = keyboardRequested = languagesRequested = false;
             BuildLayout();
@@ -294,8 +294,9 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             return row;
         }
 
-        static void PutExtra(RowPanel row, FrameworkElement control, double width)
+        void PutExtra(RowPanel row, FrameworkElement control, double width)
         {
+            settingControls.Add(control);
             control.Width = width;
             control.HorizontalAlignment = HorizontalAlignment.Right;
             control.VerticalAlignment = VerticalAlignment.Center;
@@ -306,7 +307,10 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         void AddRow(CardPanel card, Step item)
         {
             var row = NewRow(card, item, false);
-            if (item.Id == "D07" || item.Id == "D08" || item.Id == "D21") PutExtra(row, MakeSystemChoice(item), 300);
+            if (item.Id == "D07" || item.Id == "D21") PutExtra(row, WithSettingsButton(MakeSystemChoice(item), item.Id == "D07" ?
+                L.T("Параметры клавиатуры", "Keyboard settings") : L.T("Добавить язык", "Add a language"),
+                item.Id == "D07" ? "ms-settings:keyboard" : "ms-settings:regionlanguage-adddisplaylanguage"), 300);
+            else if (item.Id == "D08") PutExtra(row, MakeSystemChoice(item), 300);
             else if (item.Toggle && item.Choices != null && item.Choices.Length == 2) PutExtra(row, MakeToggle(item), 220);
             else if (item.Choices != null) PutExtra(row, MakeChoices(item), 220);
             else if (item.Id == "D15")
@@ -367,6 +371,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                     Checked = disableRdp, Margin = new Thickness(98, 0, 12, 12), HorizontalAlignment = HorizontalAlignment.Left };
                 rdp.CheckedChanged += (s, e) => { disableRdp = rdp.Checked; preference.DisableRdp = disableRdp; Changed(); };
                 card.Add(rdp);
+                settingControls.Add(rdp);
             }
         }
 
@@ -397,6 +402,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 field.Children.Add(button);
             }
             card.Add(field);
+            settingControls.Add(field);
         }
 
         // A step's extra fields go to the handler as one JSON object: { "Key": "text", ... }.
@@ -428,6 +434,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 if (choice) ApplyMonitors(true);
             }, () => ApplyMonitors(false));
             card.Add(monitorEditor);
+            settingControls.Add(monitorEditor);
         }
 
         void ApplyMonitors(bool maximum)
@@ -478,6 +485,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 grid.Children.Add(field);
             }
             card.Add(grid);
+            settingControls.Add(grid);
         }
 
         void AddBackgroundPicker(CardPanel card, Step item)
@@ -493,6 +501,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             if (!ordered.Any(x => String.Equals(x.Key, values[item.Id], StringComparison.OrdinalIgnoreCase))) values[item.Id] = currentKey;
 
             var grid = new UniformGrid { Columns = 4, Margin = new Thickness(56, 0, 16, 14) };
+            settingControls.Add(grid);
             var tiles = new List<KeyValuePair<string, WallpaperTile>>();
             var thumbnails = new List<KeyValuePair<WallpaperTile, string>>();
             for (int i = 0; i < ordered.Count; i++)
@@ -592,6 +601,25 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             };
             dropdowns[item.Id] = combo;
             return combo;
+        }
+
+        // A list with a small button beside it that opens the matching page of Windows Settings.
+        FrameworkElement WithSettingsButton(ChoiceBox combo, string tip, string page)
+        {
+            var panel = new Grid();
+            panel.ColumnDefinitions.Add(new ColumnDefinition());
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var button = new ActionButton { Text = "↗", MinWidth = 36, Margin = new Thickness(6, 0, 0, 0) };
+            Ui.Name(button, tip);
+            Ui.Tip(button, tip);
+            button.Click += (s, e) => {
+                try { using (Process.Start(new ProcessStartInfo(page) { UseShellExecute = true })) { } }
+                catch (Exception error) { Message(L.T("Не удалось открыть", "Could not open"), error.Message); }
+            };
+            panel.Children.Add(combo);
+            Place(button, 0, 1);
+            panel.Children.Add(button);
+            return panel;
         }
 
         ChoiceBox MakeSystemChoice(Step item)

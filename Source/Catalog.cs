@@ -207,7 +207,7 @@ namespace WindowsFreshStart
                 StepTranslation text;
                 if (!stepTexts.TryGetValue(step.Id, out text) || String.IsNullOrEmpty(text.Title) || text.Description == null) yield return step.Id + ": English title or description";
                 if (step.RuGroup != null && !groupTexts.ContainsKey(step.RuGroup)) yield return step.Id + ": English group «" + step.RuGroup + "»";
-                if (step.Choices != null) foreach (var choice in step.Choices) if (!choiceTexts.ContainsKey(choice)) yield return step.Id + ": English option «" + choice + "»";
+                if (step.Choices != null && step.Stage != InstallStage) foreach (var choice in step.Choices) if (!choiceTexts.ContainsKey(choice)) yield return step.Id + ": English option «" + choice + "»";
             }
         }
 

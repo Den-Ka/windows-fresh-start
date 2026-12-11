@@ -23,6 +23,12 @@ Programs are installed with WinGet. To add one:
 3. In Steps\actions.json, in the "Installers" section, add a line with the same Id:
    "I40": { "Name": "^Name as in Installed apps", "Url": "program website", "Package": "WinGet.Package.ID" },
 4. Put the logo (square PNG) into Assets\Apps with the name from Icon.
+
+ADDING A CHOICE TO A LIST (browser, archiver)
+1. In Steps\windows.steps.json find the step ("I04" is the archiver) and add the name to "Choices", for example "PeaZip".
+2. In Steps\actions.json, under "Installers" → "I04" → "Options", add a line with the same name:
+   "PeaZip": { "Name": "^PeaZip", "Url": "https://peazip.github.io", "Package": "Giorgiotani.Peazip" },
+
 If the app then shows "Catalog errors" on the first page, check the commas and quotes in the JSON.
 
 IF SOMETHING GOES WRONG

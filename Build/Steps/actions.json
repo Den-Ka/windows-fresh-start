@@ -139,23 +139,27 @@
     "F04": { "Capability": "Print.Fax.Scan*" },
     "F09": { "Feature": "SMB1Protocol" }
   },
-  "Browsers": {
-    "Google Chrome": {
-      "Name": "^Google Chrome$",
-      "Url": "https://www.google.com/chrome/",
-      "Download": "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi",
-      "Signer": "Google LLC"
-    },
-    "Mozilla Firefox": { "Name": "^Mozilla Firefox", "Url": "https://www.mozilla.org/firefox/new/", "Package": "Mozilla.Firefox" },
-    "Brave": { "Name": "^Brave", "Url": "https://brave.com/download/", "Package": "Brave.Brave" },
-    "Opera": { "Name": "^Opera(?: Stable)?(?: |$)", "Url": "https://www.opera.com/download", "Package": "Opera.Opera" }
-  },
-  "Archivers": {
-    "7-Zip": { "Name": "^7-Zip", "Url": "https://www.7-zip.org/download.html", "Package": "7zip.7zip" },
-    "NanaZip": { "Name": "^NanaZip", "Url": "https://github.com/M2Team/NanaZip/releases", "Appx": "40174MouriNaruto.NanaZip", "Package": "M2Team.NanaZip" },
-    "WinRAR": { "Name": "^WinRAR", "Url": "https://www.rarlab.com/download.htm", "Package": "RARLab.WinRAR" }
-  },
   "Installers": {
+    "I01": {
+      "Options": {
+        "Google Chrome": {
+          "Name": "^Google Chrome$",
+          "Url": "https://www.google.com/chrome/",
+          "Download": "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi",
+          "Signer": "Google LLC"
+        },
+        "Mozilla Firefox": { "Name": "^Mozilla Firefox", "Url": "https://www.mozilla.org/firefox/new/", "Package": "Mozilla.Firefox" },
+        "Brave": { "Name": "^Brave", "Url": "https://brave.com/download/", "Package": "Brave.Brave" },
+        "Opera": { "Name": "^Opera(?: Stable)?(?: |$)", "Url": "https://www.opera.com/download", "Package": "Opera.Opera" }
+      }
+    },
+    "I04": {
+      "Options": {
+        "7-Zip": { "Name": "^7-Zip", "Url": "https://www.7-zip.org/download.html", "Package": "7zip.7zip" },
+        "NanaZip": { "Name": "^NanaZip", "Url": "https://github.com/M2Team/NanaZip/releases", "Appx": "40174MouriNaruto.NanaZip", "Package": "M2Team.NanaZip" },
+        "WinRAR": { "Name": "^WinRAR", "Url": "https://www.rarlab.com/download.htm", "Package": "RARLab.WinRAR" }
+      }
+    },
     "I02": {
       "Name": "^Discord$",
       "Url": "https://discord.com/download",

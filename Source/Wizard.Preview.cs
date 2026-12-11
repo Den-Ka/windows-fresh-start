@@ -23,6 +23,19 @@ namespace WindowsFreshStart
     {
         // ───────────────────────────── Preview self-test ─────────────────────────────
 
+        static T FindChild<T>(DependencyObject parent, Func<T, bool> test) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                var match = child as T;
+                if (match != null && test(match)) return match;
+                var deeper = FindChild(child, test);
+                if (deeper != null) return deeper;
+            }
+            return null;
+        }
+
         internal bool InspectPreview()
         {
             if (!preview) return false;
@@ -95,6 +108,34 @@ namespace WindowsFreshStart
                 Ui.DoEvents();
             }
             runningId = null;
+            if (passed && review != null)
+            {
+                // While the first check runs, only the ticks stay usable.
+                ShowStage(2);
+                checksInFlight++;
+                UpdateFooter();
+                UpdateLayout();
+                Ui.DoEvents();
+                if (settingControls.Count == 0 || settingControls.Any(c => c.IsEnabled)) passed = Issue(review, "Options not locked during the check");
+                else Snapshot(root, review, "freshstart-locked");
+                checksInFlight--;
+                UpdateFooter();
+
+                // The apply dialog, with its first page unfolded.
+                var queue = catalog.Steps.Where(s => selected[s.Id] && s.Id != "S26").Take(40).ToList();
+                var confirm = BuildConfirm(queue);
+                confirm.ShowActivated = false;
+                confirm.WindowStartupLocation = WindowStartupLocation.Manual;
+                confirm.Left = -30000;
+                confirm.Top = -30000;
+                confirm.Show();
+                var first = FindChild<Border>(confirm.Root, b => b.Focusable);
+                if (first != null) first.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                confirm.UpdateLayout();
+                Ui.DoEvents();
+                Snapshot(confirm.Root, review, "freshstart-confirm");
+                confirm.Close();
+            }
             if (passed && review != null)
             {
                 results.Add(new RunResult { Title = L.T("Сделать Google Chrome приложением по умолчанию", "Make Google Chrome your default app"), Kind = ResultKind.Manual, Target = "ms-settings:defaultapps",

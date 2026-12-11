@@ -23,6 +23,11 @@ WINDOWS FRESH START — настройка Windows 10/11 после устано
 3. В Steps\actions.json, в раздел "Installers", добавьте строку с тем же Id:
    "I40": { "Name": "^Название как в «Установленных приложениях»", "Url": "сайт программы", "Package": "ID.из.WinGet" },
 4. Логотип (PNG, квадратный) положите в Assets\Apps под именем из Icon.
+СВОЙ ВАРИАНТ В СПИСКЕ (браузер, архиватор)
+1. В Steps\windows.steps.json найдите пункт ("I04" — архиватор) и допишите название в "Choices", например "PeaZip".
+2. В Steps\actions.json, в "Installers" → "I04" → "Options", добавьте строку с тем же названием:
+   "PeaZip": { "Name": "^PeaZip", "Url": "https://peazip.github.io", "Package": "Giorgiotani.Peazip" },
+
 Если после правки мастер покажет «Ошибки каталога» на первой странице, проверьте запятые и кавычки в JSON.
 
 ЕСЛИ ЧТО-ТО ПОШЛО НЕ ТАК

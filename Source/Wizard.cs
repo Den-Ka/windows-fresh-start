@@ -90,6 +90,7 @@ namespace WindowsFreshStart
         readonly Dictionary<string, int> optionVersions = new Dictionary<string, int>();
         readonly Dictionary<string, ChoiceBox> dropdowns = new Dictionary<string, ChoiceBox>();
         readonly Dictionary<string, ToggleSwitch> toggles = new Dictionary<string, ToggleSwitch>();
+        readonly List<FrameworkElement> settingControls = new List<FrameworkElement>();   // locked while Windows is being checked
         readonly HashSet<string> fromWindows = new HashSet<string>();   // options with no saved value: shown as Windows has them now
         readonly List<Choice> keyboardChoices = new List<Choice>();
         readonly List<Choice> languageChoices = new List<Choice>();
@@ -127,6 +128,7 @@ namespace WindowsFreshStart
         internal Wizard(Catalog catalog, bool preview)
         {
             Ui.EnsureApplication();
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(Dispatcher));
             this.catalog = catalog;
             this.preview = preview;
             WindowsTheme.Read();

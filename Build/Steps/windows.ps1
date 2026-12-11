@@ -456,9 +456,8 @@ function Program-Settings($program, [string]$value, [bool]$write) {
 function Invoke-Step([string]$id, [string]$value) {
     if ($script:action -eq 'locate') {
         # For the right-click menu of an installed program: { Folder, Launch }.
-        $program = if ($id -in @('I01', 'I04')) {
-            $choices = if ($id -eq 'I01') { $data.Browsers } else { $data.Archivers }
-            $choices.PSObject.Properties[$value].Value
+        $program = if ($data.Installers.$id.Options) {
+            $data.Installers.$id.Options.PSObject.Properties[$value].Value
         } elseif ($id -eq 'I23') {
             if ($value -match 'NVIDIA') { [pscustomobject]@{ Name = '^NVIDIA App' } }
             elseif ($value -match 'Intel') { [pscustomobject]@{ Name = 'Intel.*(Driver.*Support Assistant|DSA)' } }
@@ -600,9 +599,9 @@ function Invoke-Step([string]$id, [string]$value) {
         return (Result 13)
     }
 
-    if ($id -in @('I01', 'I04')) {
-        $choices = if ($id -eq 'I01') { $data.Browsers } else { $data.Archivers }
-        $program = $choices.PSObject.Properties[$value]
+    # A step with a list of programs (browser, archiver...): each option of the list has its own installer under "Options".
+    if ($data.Installers.$id.Options) {
+        $program = $data.Installers.$id.Options.PSObject.Properties[$value]
         if (-not $program) { throw (T 'Выберите программу из списка.' 'Choose a program from the list.') }
         return (Install-Program $program.Value '')
     }

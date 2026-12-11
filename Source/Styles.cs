@@ -117,13 +117,30 @@ namespace WindowsFreshStart
           </StackPanel>
           <ControlTemplate.Triggers>
             <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""Track"" Property=""BorderBrush"" Value=""{DynamicResource Text}""/></Trigger>
+            <!-- Grey while the step is not ticked; blue (fill when on, outline when off) once it will be applied: Tag = armed. -->
             <Trigger Property=""IsChecked"" Value=""True"">
               <Setter TargetName=""State"" Property=""Text"" Value=""{DynamicResource ToggleOn}""/>
-              <Setter TargetName=""Track"" Property=""Background"" Value=""{DynamicResource Accent}""/>
+              <Setter TargetName=""Track"" Property=""Background"" Value=""{DynamicResource Muted}""/>
               <Setter TargetName=""Track"" Property=""BorderThickness"" Value=""0""/>
               <Setter TargetName=""Knob"" Property=""HorizontalAlignment"" Value=""Right""/>
-              <Setter TargetName=""Knob"" Property=""Fill"" Value=""{DynamicResource OnAccent}""/>
+              <Setter TargetName=""Knob"" Property=""Fill"" Value=""{DynamicResource Field}""/>
             </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property=""IsChecked"" Value=""False""/>
+                <Condition Property=""Tag"" Value=""armed""/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName=""Track"" Property=""BorderBrush"" Value=""{DynamicResource Accent}""/>
+              <Setter TargetName=""Knob"" Property=""Fill"" Value=""{DynamicResource Accent}""/>
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property=""IsChecked"" Value=""True""/>
+                <Condition Property=""Tag"" Value=""armed""/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName=""Track"" Property=""Background"" Value=""{DynamicResource Accent}""/>
+              <Setter TargetName=""Knob"" Property=""Fill"" Value=""{DynamicResource OnAccent}""/>
+            </MultiTrigger>
             <Trigger Property=""IsEnabled"" Value=""False"">
               <Setter Property=""Foreground"" Value=""{DynamicResource Muted}""/>
               <Setter Property=""Cursor"" Value=""Arrow""/>

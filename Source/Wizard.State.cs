@@ -75,6 +75,10 @@ namespace WindowsFreshStart
 
         void UpdateFooter()
         {
+            // Until the first check is over the options do not show Windows yet: only the ticks on the left stay usable.
+            bool locked = checksInFlight > 0;
+            foreach (var control in settingControls)
+                if (control.IsEnabled == locked) { control.IsEnabled = !locked; control.Opacity = locked ? 0.45 : 1; }
             int pending = catalog.Steps.Count(Pending);
             if (running)
             {
@@ -111,6 +115,8 @@ namespace WindowsFreshStart
             Row row;
             if (!rows.TryGetValue(id, out row)) return;
             if (row.Check.Checked != selected[id]) row.Check.Checked = selected[id];
+            ToggleSwitch toggle;
+            if (toggles.TryGetValue(id, out toggle)) toggle.Tag = selected[id] ? "armed" : null;   // blue only when it will be applied
             Outcome outcome;
             probes.TryGetValue(id, out outcome);
             ChipKind kind = ChipKind.None;
@@ -122,7 +128,7 @@ namespace WindowsFreshStart
             }
             else if (outcome == null)
             {
-                if (checking.Contains(id)) { kind = ChipKind.Checking; text = L.T("Проверка…", "Checking…"); tip = L.T("Мастер смотрит, как это настроено сейчас.", "The app is checking how this is set up now."); }
+                if (checking.Contains(id)) { kind = ChipKind.Checking; text = L.T("Проверка…", "Checking…"); }
             }
             else
             {

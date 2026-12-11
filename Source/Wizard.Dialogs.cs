@@ -73,34 +73,33 @@ namespace WindowsFreshStart
 
         bool Confirm(List<Step> queue)
         {
+            var dialog = BuildConfirm(queue);
+            dialog.ShowDialog();
+            return dialog.Result == "ok";
+        }
+
+        Dialog BuildConfirm(List<Step> queue)
+        {
             var dialog = new Dialog(this, L.T("Применить изменения", "Apply changes"), 560, 470);
             Grid layout;
             var bar = DialogLayout(dialog, L.T("Применить ", "Apply ") + queue.Count + " " + Plural(queue.Count, L.T("действие", "action"), L.T("действия", "actions"), L.T("действий", "actions")) + "?",
                 L.T("Мастер выполнит всё сам: установит программы, удалит лишнее и изменит настройки. Если Windows разрешает что-то только вручную, это появится в итогах в самом конце.", "The app does everything itself: installs programs, removes clutter and changes settings. Anything Windows allows only by hand will be listed in the summary at the end."),
                 out layout);
-            var list = new Grid { VerticalAlignment = VerticalAlignment.Top };
-            list.ColumnDefinitions.Add(new ColumnDefinition());
-            list.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // One line per page; a click unfolds the steps that will change there. All start folded.
+            var list = new StackPanel();
             foreach (var group in queue.GroupBy(s => s.Stage).OrderBy(g => g.Key))
-            {
-                int line = list.RowDefinitions.Count;
-                list.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var stageName = new TextBlock { Text = Stages[group.Key - 1], Margin = new Thickness(0, 5, 0, 5) };
-                var count = new TextBlock { Text = group.Count().ToString(), Foreground = WindowsTheme.Muted, Margin = new Thickness(0, 5, 0, 5) };
-                Place(stageName, line, 0);
-                Place(count, line, 1);
-                list.Children.Add(stageName);
-                list.Children.Add(count);
-            }
-            Place(list, 2, 0);
-            layout.Children.Add(list);
+                list.Children.Add(ConfirmGroup(Stages[group.Key - 1], group.ToList()));
+            var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            Place(scroll, 2, 0);
+            layout.Children.Add(scroll);
             var notes = new List<string>();
             if (queue.Any(s => s.Stage == Catalog.InstallStage)) notes.Add(L.T("Установка программ займёт от нескольких минут до получаса — зависит от интернета.", "Installing programs takes from a few minutes to half an hour, depending on your internet."));
             if (queue.Any(s => ExplorerSteps.Contains(s.Id))) notes.Add(L.T("В конце Проводник перезапустится: открытые папки закроются.", "At the end File Explorer restarts: open folders will close."));
             if (queue.Any(s => s.Id == "D16")) notes.Add(L.T("Сначала будет создана точка восстановления.", "A restore point is created first."));
             if (notes.Count != 0)
             {
-                var note = new TextBlock { Text = String.Join("\n", notes.Select(n => "•  " + n)), Foreground = WindowsTheme.Muted, FontSize = Styles.Small,
+                var note = new TextBlock { Text = String.Join("\n", notes.Select(n => "•  " + n)), Foreground = WindowsTheme.Warning, FontSize = Styles.Small,
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 500, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
                 Place(note, 3, 0);
                 layout.Children.Add(note);
@@ -114,8 +113,57 @@ namespace WindowsFreshStart
             cancel.IsCancel = true;
             AddButton(bar, start);
             AddButton(bar, cancel);
-            dialog.ShowDialog();
-            return dialog.Result == "ok";
+            return dialog;
+        }
+
+        // A page in the apply dialog: a header that folds and unfolds the list of its steps.
+        FrameworkElement ConfirmGroup(string stageName, List<Step> steps)
+        {
+            var panel = new StackPanel();
+            var header = new Border { Background = Brushes.Transparent, Cursor = Cursors.Hand, Focusable = true, CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 5, 6, 5), FocusVisualStyle = null };
+            var line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var chevron = new TextBlock { Text = "›", FontSize = 15, Foreground = WindowsTheme.Muted, VerticalAlignment = VerticalAlignment.Center,
+                RenderTransformOrigin = new Point(0.3, 0.5), RenderTransform = new RotateTransform(0) };
+            var name = new TextBlock { Text = stageName, VerticalAlignment = VerticalAlignment.Center };
+            var count = new TextBlock { Text = steps.Count.ToString(), Foreground = WindowsTheme.Muted, VerticalAlignment = VerticalAlignment.Center };
+            line.Children.Add(chevron);
+            Place(name, 0, 1);
+            line.Children.Add(name);
+            Place(count, 0, 2);
+            line.Children.Add(count);
+            header.Child = line;
+            Ui.Name(header, stageName + ": " + steps.Count);
+            var details = new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Small, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(26, 0, 6, 8), Visibility = Visibility.Collapsed,
+                Text = String.Join("\n", steps.Select(step => "•  " + ConfirmLine(step))) };
+            Action toggle = () => {
+                bool open = details.Visibility != Visibility.Visible;
+                details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                ((RotateTransform)chevron.RenderTransform).Angle = open ? 90 : 0;
+            };
+            header.MouseLeftButtonUp += (s, e) => toggle();
+            header.KeyDown += (s, e) => { if (e.Key == Key.Enter || e.Key == Key.Space) { toggle(); e.Handled = true; } };
+            header.MouseEnter += (s, e) => header.Background = WindowsTheme.NavHover;
+            header.MouseLeave += (s, e) => header.Background = Brushes.Transparent;
+            panel.Children.Add(header);
+            panel.Children.Add(details);
+            return panel;
+        }
+
+        // "Title → option" for steps with a choice, the program name for installs.
+        string ConfirmLine(Step step)
+        {
+            if (IsInstaller(step))
+            {
+                string name = InstallerName(step);
+                return step.Choices != null ? name + " → " + catalog.ChoiceLabel(values[step.Id]) : name;
+            }
+            if (step.Choices != null && step.Choices.Contains(values[step.Id])) return step.Title + " → " + catalog.ChoiceLabel(values[step.Id]);
+            return step.Title;
         }
 
         static bool SafeTarget(string target)

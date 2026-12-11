@@ -91,6 +91,18 @@ Programs are installed with **WinGet**, the package manager built into Windows. 
    `Name` is how the program is called in Windows *Installed apps*, `Package` is the WinGet ID.
 4. Optional: put a square PNG logo into `Assets\Apps`, and add an English title and description to `Steps\windows.steps.en.json`.
 
+### Add a choice to a list (browser, archiver)
+
+Some steps let you pick one program from a list, like the browser or the archiver. To add your own option, for example PeaZip to the archivers:
+
+1. In `Steps\windows.steps.json`, find the step (`"I04"` for the archiver) and add the name to `Choices`: `["7-Zip", "NanaZip", "WinRAR", "PeaZip"]`. Optionally add its logo to `ChoiceIcons`.
+2. In `Steps\actions.json`, under `"Installers"` → `"I04"` → `"Options"`, add the same name:
+   ```json
+   "PeaZip": { "Name": "^PeaZip", "Url": "https://peazip.github.io", "Package": "Giorgiotani.Peazip" }
+   ```
+
+Any install step can get such a list: give it `Choices` in `windows.steps.json` and an `Options` block in `actions.json`.
+
 If the app shows **Catalog errors** on the first page after your edit, check the commas and quotes in the JSON.
 
 ## If something goes wrong
