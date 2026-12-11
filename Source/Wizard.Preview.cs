@@ -52,6 +52,13 @@ namespace WindowsFreshStart
             }
             Show();
             Ui.DoEvents();
+            // Work awaited from the window (list loads, re-checks) must come back on the window's thread, or WPF throws.
+            int uiThread = Thread.CurrentThread.ManagedThreadId;
+            int? resumedOn = null;
+            Func<Task> probe = async () => { await Task.Run(() => Thread.Sleep(50)); resumedOn = Thread.CurrentThread.ManagedThreadId; };
+            probe();
+            for (int wait = 0; wait < 100 && resumedOn == null; wait++) { Thread.Sleep(20); Ui.DoEvents(); }
+            if (resumedOn != uiThread) { Issue(review, "Awaited work resumed off the window thread"); allowClose = true; Close(); return false; }
             var samples = new Dictionary<string, Outcome> {
                 { "I02", new Outcome { Code = Runner.Already } }, { "I01", new Outcome { Code = Runner.Already } },
                 { "A04", new Outcome { Code = Runner.NoTarget } }, { "A05", new Outcome { Code = Runner.NoTarget } },
