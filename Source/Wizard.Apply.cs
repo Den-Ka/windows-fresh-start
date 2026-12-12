@@ -115,7 +115,8 @@ namespace WindowsFreshStart
         // Shows the page of the running item and scrolls its row to the middle of the view.
         void Follow(Step item)
         {
-            if (item.Stage != stage) ShowStage(item.Stage);
+            bool switched = item.Stage != stage;
+            if (switched) ShowStage(item.Stage);
             Row row;
             if (!rows.TryGetValue(item.Id, out row)) return;
             var page = viewport.Content as FrameworkElement;
@@ -123,7 +124,26 @@ namespace WindowsFreshStart
             viewport.UpdateLayout();
             if (!row.Panel.IsVisible) return;
             double top = row.Panel.TransformToAncestor(page).Transform(new Point(0, 0)).Y;
-            viewport.ScrollToVerticalOffset(Math.Max(0, top - (viewport.ViewportHeight - row.Panel.ActualHeight) / 2));
+            double target = Math.Max(0, Math.Min(viewport.ScrollableHeight, top - (viewport.ViewportHeight - row.Panel.ActualHeight) / 2));
+            if (switched) viewport.ScrollToVerticalOffset(target);
+            else SmoothScroll(target);
+        }
+
+        // A short eased scroll (0.15 s) so the eye can follow to the next row on the same page.
+        void SmoothScroll(double target)
+        {
+            if (scrollTimer != null) scrollTimer.Stop();
+            double from = viewport.VerticalOffset;
+            if (Math.Abs(target - from) < 1) return;
+            var clock = Stopwatch.StartNew();
+            scrollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
+            scrollTimer.Tick += (s, e) => {
+                double t = Math.Min(1, clock.Elapsed.TotalMilliseconds / 150);
+                double eased = 1 - Math.Pow(1 - t, 3);
+                viewport.ScrollToVerticalOffset(from + (target - from) * eased);
+                if (t >= 1) ((System.Windows.Threading.DispatcherTimer)s).Stop();
+            };
+            scrollTimer.Start();
         }
 
         // Edge may only go once another browser handles links. Windows lets only the user pick it, so open that page and wait.

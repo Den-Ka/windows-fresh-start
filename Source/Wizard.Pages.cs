@@ -32,6 +32,7 @@ namespace WindowsFreshStart
         // Events of the parts that stay when the layout is rebuilt for another language.
         void WireLayout()
         {
+            progress.IsVisibleChanged += (s, e) => status.VerticalAlignment = progress.IsVisible ? VerticalAlignment.Top : VerticalAlignment.Center;
             viewport.SizeChanged += (s, e) => PlacePage();
             viewport.ScrollChanged += (s, e) => { if (e.ViewportWidthChange != 0) PlacePage(); };
             // A wheel notch moves the page by a fixed step, also when the pointer is over a closed drop-down list.
@@ -105,7 +106,7 @@ namespace WindowsFreshStart
                 int number = i + 1;
                 var item = new NavItem { Number = number, Text = Stages[i] };
                 Ui.Name(item, Stages[i]);
-                item.Click += (s, e) => { if (stage != number) ShowStage(number); };
+                item.Click += (s, e) => { if (!running && stage != number) ShowStage(number); };
                 nav.Add(item);
                 list.Children.Add(item);
             }
@@ -133,21 +134,23 @@ namespace WindowsFreshStart
 
             Place(viewport, 1, 0);
             main.Children.Add(viewport);
+            // While steps run, the page takes no mouse input: no scrolling, no clicks.
+            Place(inputShield, 1, 0);
+            main.Children.Add(inputShield);
 
             var footer = new Border { BorderBrush = WindowsTheme.Divider, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(40, 14, 40, 16) };
             var bar = new Grid();
             bar.ColumnDefinitions.Add(new ColumnDefinition());
             for (int i = 0; i < 3; i++) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // The status text and its bar fill exactly the buttons' height: text level with their top, bar with their bottom.
             bar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
-            bar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(9) });
             footer.Child = bar;
             bar.Children.Add(status);
-            Place(progress, 1, 0);
             bar.Children.Add(progress);
             Place(save, 0, 1);
             Place(report, 0, 2);
             Place(apply, 0, 3);
-            foreach (var button in new[] { save, report, apply }) { Grid.SetRowSpan(button, 2); button.VerticalAlignment = VerticalAlignment.Center; }
+            foreach (var button in new[] { save, report, apply }) { button.MinHeight = 36; button.VerticalAlignment = VerticalAlignment.Stretch; }
             bar.Children.Add(save);
             bar.Children.Add(report);
             bar.Children.Add(apply);
@@ -164,7 +167,7 @@ namespace WindowsFreshStart
             catalog.Localize();
             if (values.ContainsKey("I23")) values["I23"] = DisplayHardware.Graphics();
             viewport.Content = null;
-            foreach (var element in new FrameworkElement[] { status, progress, save, report, apply, sidebarNote, sidebarProgress, pageTitle, pageSubtitle, header, viewport })
+            foreach (var element in new FrameworkElement[] { status, progress, save, report, apply, sidebarNote, sidebarProgress, inputShield, pageTitle, pageSubtitle, header, viewport })
             {
                 var parent = element.Parent as Panel;
                 if (parent != null) parent.Children.Remove(element);

@@ -218,7 +218,7 @@ namespace WindowsFreshStart
             Brush badge = complete ? WindowsTheme.Success : selected ? WindowsTheme.Accent : attention ? WindowsTheme.Warning : WindowsTheme.Muted;
             if (selected || complete) dc.DrawEllipse(badge, null, center, size / 2, size / 2);
             else dc.DrawEllipse(null, new Pen(badge, 1.2), center, size / 2 - 0.6, size / 2 - 0.6);
-            if (complete && !selected)
+            if (complete && !selected && !IsMouseOver)
                 Glyphs.Draw(dc, '✓', new Rect(circle.X + size * 0.2, circle.Y + size * 0.2, size * 0.6, size * 0.6), WindowsTheme.OnAccent);
             else DrawCentered(dc, Number.ToString(CultureInfo.InvariantCulture), circle, selected || complete ? WindowsTheme.OnAccent : WindowsTheme.Text);
             double left = circle.Right + 12, room = Math.Max(10, width - left - 14);
@@ -252,6 +252,26 @@ namespace WindowsFreshStart
     {
         internal bool Separator;
         internal readonly Grid Grid = new Grid();
+        bool active;
+
+        // The row being run: a soft accent tint that fades in, with a short accent mark on the left.
+        internal bool Active
+        {
+            get { return active; }
+            set
+            {
+                if (active == value) return;
+                active = value;
+                if (active)
+                {
+                    var tint = new SolidColorBrush(Color.FromArgb(0, WindowsTheme.AccentSoft.Color.R, WindowsTheme.AccentSoft.Color.G, WindowsTheme.AccentSoft.Color.B));
+                    Background = tint;
+                    tint.BeginAnimation(SolidColorBrush.ColorProperty, new System.Windows.Media.Animation.ColorAnimation(WindowsTheme.AccentSoft.Color, TimeSpan.FromMilliseconds(250)));
+                }
+                else Background = IsMouseOver ? WindowsTheme.RowHover : Brushes.Transparent;
+                InvalidateVisual();
+            }
+        }
 
         internal RowPanel()
         {
@@ -260,8 +280,8 @@ namespace WindowsFreshStart
             Child = Grid;
         }
 
-        protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); Background = WindowsTheme.RowHover; InvalidateVisual(); }
-        protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); Background = Brushes.Transparent; InvalidateVisual(); }
+        protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); if (!active) Background = WindowsTheme.RowHover; InvalidateVisual(); }
+        protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); if (!active) Background = Brushes.Transparent; InvalidateVisual(); }
 
         internal void Put(UIElement element, int column)
         {
@@ -272,8 +292,10 @@ namespace WindowsFreshStart
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
-            if (Separator && !IsMouseOver && ActualWidth > 24)
+            if (Separator && !IsMouseOver && !active && ActualWidth > 24)
                 dc.DrawLine(new Pen(WindowsTheme.Divider, 1), new Point(12, 0.5), new Point(ActualWidth - 12, 0.5));
+            if (active && ActualHeight > 12)
+                dc.DrawRoundedRectangle(WindowsTheme.Accent, null, new Rect(0, ActualHeight * 0.3, 3, ActualHeight * 0.4), 1.5, 1.5);
         }
     }
 

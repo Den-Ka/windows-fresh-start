@@ -107,7 +107,9 @@ namespace WindowsFreshStart
             VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock sidebarNote = new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Small, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(16, 8, 12, 0) };
-        readonly ThinProgress progress = new ThinProgress { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Top };
+        readonly ThinProgress progress = new ThinProgress { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Bottom };
+        readonly Border inputShield = new Border { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
+        System.Windows.Threading.DispatcherTimer scrollTimer;
         readonly ActionButton apply = new ActionButton { Primary = true, Margin = new Thickness(8, 0, 0, 0), MinWidth = 170, MinHeight = 36 };
         readonly ActionButton save = new ActionButton { Text = L.T("Сохранить выбор", "Save choices"), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
         readonly ActionButton report = new ActionButton { Text = L.T("Итоги", "Summary"), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };

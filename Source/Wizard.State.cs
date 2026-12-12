@@ -75,6 +75,7 @@ namespace WindowsFreshStart
 
         void UpdateFooter()
         {
+            inputShield.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             // Until the first check is over the options do not show Windows yet: only the ticks on the left stay usable.
             bool locked = checksInFlight > 0;
             foreach (var control in settingControls)
@@ -122,6 +123,7 @@ namespace WindowsFreshStart
             if (row.Check.Checked != selected[id]) row.Check.Checked = selected[id];
             ToggleSwitch toggle;
             if (toggles.TryGetValue(id, out toggle)) toggle.Tag = selected[id] ? "armed" : null;   // blue only when it will be applied
+            row.Panel.Active = runningId == id;
             Outcome outcome;
             probes.TryGetValue(id, out outcome);
             ChipKind kind = ChipKind.None;
