@@ -100,12 +100,7 @@ namespace WindowsFreshStart
         readonly ScrollViewer viewport = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false };
         readonly Grid header = new Grid { Margin = new Thickness(40, 28, 40, 16) };
-        // Shown above the page while the first check runs: why the options are locked and how far the check is.
-        readonly Border checkBanner = new Border { Background = WindowsTheme.AccentSoft, CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 10),
-            Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
-        readonly TextBlock checkBannerText = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        readonly ThinProgress checkBannerProgress = new ThinProgress { Margin = new Thickness(0, 8, 0, 0) };
-        int checkTotal;
+        readonly ThinProgress sidebarProgress = new ThinProgress { Margin = new Thickness(16, 8, 12, 0), MaxWidth = 230, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };   // runs under the note while Windows is checked
         readonly TextBlock pageTitle = new TextBlock { FontSize = Styles.Title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly TextBlock pageSubtitle = new TextBlock { Foreground = WindowsTheme.Muted, Margin = new Thickness(1, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock status = new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Status, TextTrimming = TextTrimming.CharacterEllipsis,

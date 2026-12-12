@@ -102,7 +102,6 @@ namespace WindowsFreshStart
             if (list.Count == 0) return;
             checksInFlight++;
             foreach (var item in list) checking.Add(item.Id);
-            checkTotal = checking.Count;
             RefreshRows();
             UpdateFooter();
             var versions = list.ToDictionary(s => s.Id, s => OptionVersion(s.Id));

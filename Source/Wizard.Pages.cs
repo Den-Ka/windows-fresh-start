@@ -111,8 +111,11 @@ namespace WindowsFreshStart
             }
             Place(list, 2, 0);
             sidebarInner.Children.Add(list);
-            Place(sidebarNote, 4, 0);
-            sidebarInner.Children.Add(sidebarNote);
+            var footNote = new StackPanel();
+            footNote.Children.Add(sidebarNote);
+            footNote.Children.Add(sidebarProgress);
+            Place(footNote, 4, 0);
+            sidebarInner.Children.Add(footNote);
 
             var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -126,16 +129,6 @@ namespace WindowsFreshStart
             header.Children.Add(pageTitle);
             Place(pageSubtitle, 1, 0);
             header.Children.Add(pageSubtitle);
-            header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            if (checkBanner.Child == null)
-            {
-                var bannerPanel = new StackPanel();
-                bannerPanel.Children.Add(checkBannerText);
-                bannerPanel.Children.Add(checkBannerProgress);
-                checkBanner.Child = bannerPanel;
-            }
-            Place(checkBanner, 2, 0);
-            header.Children.Add(checkBanner);
             main.Children.Add(header);
 
             Place(viewport, 1, 0);
@@ -170,7 +163,7 @@ namespace WindowsFreshStart
             catalog.Localize();
             if (values.ContainsKey("I23")) values["I23"] = DisplayHardware.Graphics();
             viewport.Content = null;
-            foreach (var element in new FrameworkElement[] { status, progress, save, report, apply, sidebarNote, pageTitle, pageSubtitle, header, viewport })
+            foreach (var element in new FrameworkElement[] { status, progress, save, report, apply, sidebarNote, sidebarProgress, pageTitle, pageSubtitle, header, viewport })
             {
                 var parent = element.Parent as Panel;
                 if (parent != null) parent.Children.Remove(element);
@@ -371,8 +364,14 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 foreach (var definition in item.Fields)
                 {
                     var field = definition;
+                    // Each folder is optional: "<Key>.Off" in the profile leaves it as the program has it.
                     AddField(card, field.Label, GetField(preference, field.Key, ExpandDefault(field.Default)), field.Browse,
-                        text => { preference.Fields[field.Key] = text; values[item.Id] = FieldValues(item, preference); OptionChanged(item); });
+                        text => { preference.Fields[field.Key] = text; values[item.Id] = FieldValues(item, preference); OptionChanged(item); },
+                        !preference.Fields.ContainsKey(field.Key + ".Off"), on => {
+                            if (on) preference.Fields.Remove(field.Key + ".Off"); else preference.Fields[field.Key + ".Off"] = "1";
+                            values[item.Id] = FieldValues(item, preference);
+                            OptionChanged(item);
+                        });
                 }
             }
             if (item.Id == "F10")
@@ -385,23 +384,36 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             }
         }
 
-        void AddField(CardPanel card, string label, string initial, bool browse, Action<string> changed)
+        // With "enabled" given, the label is a tick: an unticked folder is left as the program has it.
+        void AddField(CardPanel card, string label, string initial, bool browse, Action<string> changed, bool? enabled = null, Action<bool> toggled = null)
         {
-            var field = new Grid { Margin = new Thickness(98, 0, 200, 10) };
-            field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+            var field = new Grid { Margin = new Thickness(enabled == null ? 98 : 92, 0, 200, 10) };
+            field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(enabled == null ? 150 : 176) });
             field.ColumnDefinitions.Add(new ColumnDefinition());
             field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var caption = new TextBlock { Text = label, Foreground = WindowsTheme.Muted, FontSize = Styles.Small, VerticalAlignment = VerticalAlignment.Center,
+            FrameworkElement caption = new TextBlock { Text = label, Foreground = WindowsTheme.Muted, FontSize = Styles.Small, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0), TextWrapping = TextWrapping.Wrap };
             var box = new TextField { Text = initial };
             Ui.Name(box, label);
             box.TextChanged += (s, e) => changed(box.Text);
+            ActionButton button = null;
+            if (enabled != null)
+            {
+                var tick = new CheckMark { Text = label, Checked = enabled.Value, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                box.IsEnabled = enabled.Value;
+                tick.CheckedChanged += (s, e) => {
+                    box.IsEnabled = tick.Checked;
+                    if (button != null) button.IsEnabled = tick.Checked;
+                    if (toggled != null) toggled(tick.Checked);
+                };
+                caption = tick;
+            }
             field.Children.Add(caption);
             Place(box, 0, 1);
             field.Children.Add(box);
             if (browse)
             {
-                var button = new ActionButton { Text = L.T("Обзор…", "Browse…"), Margin = new Thickness(8, 0, 0, 0) };
+                button = new ActionButton { Text = L.T("Обзор…", "Browse…"), Margin = new Thickness(8, 0, 0, 0), IsEnabled = enabled != false };
                 button.Click += (s, e) => {
                     using (var dialog = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = Directory.Exists(box.Text) ? box.Text : "",
                         Description = label, ShowNewFolderButton = !preview })
@@ -419,7 +431,8 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         string FieldValues(Step item, StepPreference preference)
         {
             var result = new Dictionary<string, string>();
-            foreach (var field in item.Fields) result[field.Key] = GetField(preference, field.Key, ExpandDefault(field.Default)).Trim();
+            foreach (var field in item.Fields)
+                if (preference.Fields == null || !preference.Fields.ContainsKey(field.Key + ".Off")) result[field.Key] = GetField(preference, field.Key, ExpandDefault(field.Default)).Trim();
             return catalog.Json.Serialize(result);
         }
         // Defaults in the catalog may name %DOWNLOADS% (the Windows Downloads folder) and environment variables.

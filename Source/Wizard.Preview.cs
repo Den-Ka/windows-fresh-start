@@ -120,7 +120,6 @@ namespace WindowsFreshStart
                 // While the first check runs, only the ticks stay usable.
                 ShowStage(2);
                 var pendingChecks = catalog.Steps.Where(s => !probes.ContainsKey(s.Id)).Select(s => s.Id).Skip(40).ToList();
-                checkTotal = catalog.Steps.Count;
                 foreach (var id in pendingChecks) checking.Add(id);
                 checksInFlight++;
                 RefreshRows();
