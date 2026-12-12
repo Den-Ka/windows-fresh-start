@@ -100,13 +100,13 @@ namespace WindowsFreshStart
         readonly ScrollViewer viewport = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false };
         readonly Grid header = new Grid { Margin = new Thickness(40, 28, 40, 16) };
-        readonly ThinProgress sidebarProgress = new ThinProgress { Margin = new Thickness(16, 8, 12, 0), MaxWidth = 230, HorizontalAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };   // runs under the note while Windows is checked
+        readonly ThinProgress sidebarProgress = new ThinProgress { Margin = new Thickness(16, 8, 12, 0), Visibility = Visibility.Collapsed };   // runs under the note while Windows is checked
         readonly TextBlock pageTitle = new TextBlock { FontSize = Styles.Title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly TextBlock pageSubtitle = new TextBlock { Foreground = WindowsTheme.Muted, Margin = new Thickness(1, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock status = new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Status, TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock sidebarNote = new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Small, TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(16, 8, 12, 0), MaxWidth = 230, HorizontalAlignment = HorizontalAlignment.Left };
+            Margin = new Thickness(16, 8, 12, 0) };
         readonly ThinProgress progress = new ThinProgress { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Top };
         readonly ActionButton apply = new ActionButton { Primary = true, Margin = new Thickness(8, 0, 0, 0), MinWidth = 170, MinHeight = 36 };
         readonly ActionButton save = new ActionButton { Text = L.T("Сохранить выбор", "Save choices"), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };

@@ -147,6 +147,7 @@ namespace WindowsFreshStart
             Place(save, 0, 1);
             Place(report, 0, 2);
             Place(apply, 0, 3);
+            foreach (var button in new[] { save, report, apply }) { Grid.SetRowSpan(button, 2); button.VerticalAlignment = VerticalAlignment.Center; }
             bar.Children.Add(save);
             bar.Children.Add(report);
             bar.Children.Add(apply);
