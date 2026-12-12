@@ -126,6 +126,16 @@ namespace WindowsFreshStart
             header.Children.Add(pageTitle);
             Place(pageSubtitle, 1, 0);
             header.Children.Add(pageSubtitle);
+            header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (checkBanner.Child == null)
+            {
+                var bannerPanel = new StackPanel();
+                bannerPanel.Children.Add(checkBannerText);
+                bannerPanel.Children.Add(checkBannerProgress);
+                checkBanner.Child = bannerPanel;
+            }
+            Place(checkBanner, 2, 0);
+            header.Children.Add(checkBanner);
             main.Children.Add(header);
 
             Place(viewport, 1, 0);
@@ -330,7 +340,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             if (item.Id == "S20") AddPowerFields(card, item);
             else if (item.Id == "U16") AddBackgroundPicker(card, item);
             else if (!String.IsNullOrWhiteSpace(item.Input) && item.Id != "D15")
-                AddField(card, item.Input, values[item.Id], item.Browse, text => { values[item.Id] = text; OptionChanged(item); });
+                AddField(card, item.Input, values[item.Id], item.Browse, text => { values[item.Id] = text; if (item.Id == "E15") Pick(item); else OptionChanged(item); });
         }
 
         void AddInstaller(CardPanel card, Step item)
@@ -361,7 +371,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 foreach (var definition in item.Fields)
                 {
                     var field = definition;
-                    AddField(card, field.Label, GetField(preference, field.Key, field.Default ?? ""), field.Browse,
+                    AddField(card, field.Label, GetField(preference, field.Key, ExpandDefault(field.Default)), field.Browse,
                         text => { preference.Fields[field.Key] = text; values[item.Id] = FieldValues(item, preference); OptionChanged(item); });
                 }
             }
@@ -409,9 +419,31 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         string FieldValues(Step item, StepPreference preference)
         {
             var result = new Dictionary<string, string>();
-            foreach (var field in item.Fields) result[field.Key] = GetField(preference, field.Key, field.Default ?? "").Trim();
+            foreach (var field in item.Fields) result[field.Key] = GetField(preference, field.Key, ExpandDefault(field.Default)).Trim();
             return catalog.Json.Serialize(result);
         }
+        // Defaults in the catalog may name %DOWNLOADS% (the Windows Downloads folder) and environment variables.
+        static string ExpandDefault(string text)
+        {
+            if (String.IsNullOrEmpty(text)) return "";
+            return Environment.ExpandEnvironmentVariables(text.Replace("%DOWNLOADS%", DownloadsFolder()));
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
+
+        internal static string DownloadsFolder()
+        {
+            var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+            IntPtr pointer;
+            if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out pointer) == 0)
+            {
+                try { return Marshal.PtrToStringUni(pointer); }
+                finally { Marshal.FreeCoTaskMem(pointer); }
+            }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        }
+
         static string GetField(StepPreference preference, string key, string whenMissing)
         {
             string value;
@@ -774,7 +806,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             return item.Title;
         }
 
-        // Logo file name in Build\Assets\Apps. Comes from the catalog ("Icon", or "ChoiceIcons" per dropdown option),
+        // Logo file name in App\Assets\Apps. Comes from the catalog ("Icon", or "ChoiceIcons" per dropdown option),
         // so a new program needs no code change. Only the graphics driver is picked from the detected hardware.
         string BrandKey(Step item)
         {

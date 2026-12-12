@@ -468,7 +468,7 @@ namespace WindowsFreshStart
         }
     }
 
-    // A program's logo from Build\Assets\Apps; logos too dark for the dark theme have a "<name>.dark.png" twin.
+    // A program's logo from App\Assets\Apps; logos too dark for the dark theme have a "<name>.dark.png" twin.
     sealed class BrandIcon : FrameworkElement
     {
         readonly string root;

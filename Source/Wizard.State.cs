@@ -79,6 +79,15 @@ namespace WindowsFreshStart
             bool locked = checksInFlight > 0;
             foreach (var control in settingControls)
                 if (control.IsEnabled == locked) { control.IsEnabled = !locked; control.Opacity = locked ? 0.45 : 1; }
+            checkBanner.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
+            if (locked)
+            {
+                int done = Math.Max(0, checkTotal - checking.Count(id => !probes.ContainsKey(id)));
+                checkBannerText.Text = L.T("Проверяем, как сейчас настроена Windows: ", "Checking how Windows is set up now: ") + done + L.T(" из ", " of ") + checkTotal +
+                    L.T(". Пока идёт проверка, можно менять только отметки слева, остальные настройки станут доступны после неё.",
+                        ". Until it finishes, only the ticks on the left can be changed; the other options unlock afterwards.");
+                checkBannerProgress.Set(checkTotal == 0 ? 0 : done / (double)checkTotal, false);
+            }
             int pending = catalog.Steps.Count(Pending);
             if (running)
             {

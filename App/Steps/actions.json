@@ -184,7 +184,15 @@
     "I14": { "Name": "^Spotify", "Url": "https://www.spotify.com/download/windows/", "Appx": "SpotifyAB.SpotifyMusic", "Store": "9NCBCSZSJRSB" },
     "I15": { "Name": "^OBS Studio", "Url": "https://obsproject.com/download", "Package": "OBSProject.OBSStudio" },
     "I16": { "Name": "^ShareX", "Url": "https://getsharex.com/downloads", "Package": "ShareX.ShareX" },
-    "I21": { "Name": "^qBittorrent", "Url": "https://www.qbittorrent.org/download", "Package": "qBittorrent.qBittorrent" },
+    "I21": {
+      "Name": "^qBittorrent",
+      "Url": "https://www.qbittorrent.org/download",
+      "Package": "qBittorrent.qBittorrent",
+      "Settings": [
+        { "Field": "SavePath", "File": "%APPDATA%\\qBittorrent\\qBittorrent.ini", "Section": "BitTorrent", "Key": "Session\\DefaultSavePath", "Process": "qbittorrent" },
+        { "Field": "SavePath", "File": "%APPDATA%\\qBittorrent\\qBittorrent.ini", "Section": "Preferences", "Key": "Downloads\\SavePath", "Process": "qbittorrent" }
+      ]
+    },
     "I25": {
       "Name": "^Unity Hub",
       "Url": "https://unity.com/download",

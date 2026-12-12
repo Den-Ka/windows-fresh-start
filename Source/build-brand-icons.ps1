@@ -1,13 +1,13 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName WindowsBase, PresentationCore, System.Drawing
 $source = Join-Path $PSScriptRoot 'BrandIcons'
-$dest = Join-Path (Split-Path $PSScriptRoot -Parent) 'Build\Assets\Apps'
+$dest = Join-Path (Split-Path $PSScriptRoot -Parent) 'App\Assets\Apps'
 New-Item -ItemType Directory -Path $dest -Force | Out-Null
 # Only marks that are still drawn from vector sources. Discord, Steam, Telegram, GitHub Desktop, Rider, qBittorrent,
 # Chrome, NVIDIA, WinRAR and Spotify use the programs' own icons; Brave, Git and VLC have their white parts filled in;
 # Codex and the dark variant of Notepad++ were adjusted by hand. Firefox, VS Code, Syncthing and Radmin VPN are the
 # official logos from the projects' sites and repositories (mozilla-firefox/firefox, code.visualstudio.com, syncthing/syncthing, radmin-vpn.com).
-# Those PNGs in Build\Assets\Apps are final art: this script does not touch them.
+# Those PNGs in App\Assets\Apps are final art: this script does not touch them.
 $colors = @{
     '7zip'='#202632'; amd='#D63242'; battledotnet='#177AD3'; claude='#C66542'
     epicgames='#202632'; gogdotcom='#7020A4'; intel='#1577B7'; notepadplusplus='#357954'

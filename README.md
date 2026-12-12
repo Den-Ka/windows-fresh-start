@@ -15,9 +15,9 @@ The app has seven pages:
 | Page | What you can set |
 | --- | --- |
 | **Prepare the system** | Restore point, display layout and refresh rate, Windows language, keyboard layout, time zone, PC name, screen and sleep timers, sign-in without a PIN, activation check |
-| **Look and habits** | File Explorer, file extensions, hidden files, dark or light theme, taskbar, widgets, lock screen picture, Print Screen key, Sticky Keys |
+| **Look and habits** | File Explorer, file extensions, hidden files, Downloads folder location, dark or light theme, taskbar, widgets, lock screen picture, Print Screen key, Sticky Keys |
 | **Start menu** | All apps list, recommendations, ads, web results in search, pins, folders next to the power button |
-| **Install programs** | Browser, archiver, graphics driver, Discord, Telegram, Steam, VLC, OBS and more — downloaded from official sources |
+| **Install programs** | Browser, archiver, graphics driver, Discord, Telegram, Steam, VLC, OBS and more — downloaded from official sources. Some get set up too: for example, qBittorrent gets your download folder |
 | **Remove clutter** | Preinstalled apps you probably don't need: Copilot, Xbox apps, News, Weather, Teams, OneDrive, Edge and others |
 | **Privacy** | Advertising ID, diagnostics, tailored ads, search history, cloud search, lock screen notifications |
 | **Startup and background** | What starts with Windows, Edge background work, automatic Recycle Bin cleanup |
@@ -126,7 +126,7 @@ The app is a single WPF window in C# 5, compiled with the `csc.exe` that ships w
 powershell -ExecutionPolicy Bypass -File Source\build.ps1
 ```
 
-This builds `Build\Windows Fresh Start.exe`. The whole catalog of steps lives in `Build\Steps`:
+This builds a ready-to-run folder `Build` with `Windows Fresh Start.exe` and copies the catalog from `App` next to it (pass `-Output <folder>` to build elsewhere). Your `Profile` and `Lock Backgrounds` there are never overwritten. The catalog of steps lives in `App\Steps`:
 
 - `windows.steps.json` — the steps, their pages, groups and options
 - `windows.steps.en.json` — English texts for the steps

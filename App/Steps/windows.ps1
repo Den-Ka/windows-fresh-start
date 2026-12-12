@@ -428,25 +428,74 @@ function Pin-State {
 # JSON settings files. Without "Property" the file holds just the path as a JSON string, otherwise { Property: path }.
 # Example: Unity Hub keeps the editor folder in secondaryInstallPath.json and the projects folder in projectDir.json.
 # The value is the wizard's fields as a JSON object. Returns $true when every file already matches.
-function Program-Settings($program, [string]$value, [bool]$write) {
+# Settings files in INI form ("[Section]" and "Key=Value" lines), as qBittorrent keeps them.
+function Ini-Get([string]$file, [string]$section, [string]$key) {
+    if (-not (Test-Path -LiteralPath $file)) { return $null }
+    $inside = $false
+    foreach ($line in [IO.File]::ReadAllLines($file)) {
+        if ($line -match '^\s*\[(.+)\]\s*$') { $inside = $Matches[1] -eq $section; continue }
+        if ($inside -and $line.StartsWith("$key=")) { return $line.Substring($key.Length + 1) }
+    }
+    return $null
+}
+
+function Ini-Set([string]$file, [string]$section, [string]$key, [string]$value) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    if (Test-Path -LiteralPath $file) { $lines.AddRange([string[]][IO.File]::ReadAllLines($file)) }
+    $start = -1; $end = $lines.Count
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\s*\[(.+)\]\s*$') {
+            if ($start -ge 0) { $end = $i; break }
+            if ($Matches[1] -eq $section) { $start = $i }
+        }
+    }
+    if ($start -lt 0) {
+        if ($lines.Count -and $lines[$lines.Count - 1].Trim()) { $lines.Add('') }
+        $lines.Add("[$section]"); $lines.Add("$key=$value")
+    } else {
+        $found = $false
+        for ($i = $start + 1; $i -lt $end; $i++) { if ($lines[$i].StartsWith("$key=")) { $lines[$i] = "$key=$value"; $found = $true; break } }
+        if (-not $found) {
+            $at = $end
+            while ($at -gt $start + 1 -and -not $lines[$at - 1].Trim()) { $at-- }
+            $lines.Insert($at, "$key=$value")
+        }
+    }
+    [IO.File]::WriteAllLines($file, $lines.ToArray(), (New-Object Text.UTF8Encoding($false)))
+}
+
+function Program-Settings(
+$program, [string]$value, [bool]$write) {
     $fields = $null
     try { $fields = $value | ConvertFrom-Json } catch { }
     $same = $true
     foreach ($setting in @($program.Settings)) {
         $path = if ($fields) { "$($fields.($setting.Field))".Trim().TrimEnd('\') } else { '' }
         if (-not $path) { continue }
+        $path = Expand $path
         $file = Expand $setting.File
         $current = ''
-        try {
-            $json = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-            $current = if ($setting.Property) { [string]$json.($setting.Property) } else { [string]$json }
-        } catch { }
+        if ($setting.Section) { $current = "$(Ini-Get $file $setting.Section $setting.Key)".Replace('/', '\') }
+        else {
+            try {
+                $json = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+                $current = if ($setting.Property) { [string]$json.($setting.Property) } else { [string]$json }
+            } catch { }
+        }
         if ($current.TrimEnd('\') -eq $path -and (Test-Path -LiteralPath $path -PathType Container)) { continue }
         $same = $false
         if (-not $write) { continue }
         if (-not [IO.Path]::IsPathRooted($path) -or -not (Test-Path -LiteralPath ([IO.Path]::GetPathRoot($path)))) { throw (T "Папка «$path» недоступна: такого диска нет." "Folder “$path” is unavailable: there is no such drive.") }
         New-Item -Path $path -ItemType Directory -Force | Out-Null
         New-Item -Path (Split-Path $file) -ItemType Directory -Force | Out-Null
+        if ($setting.Section) {
+            # The program rewrites its settings file when it closes, so it must not be running now.
+            if ($setting.Process -and (Get-Process -Name $setting.Process -ErrorAction SilentlyContinue)) {
+                throw (T "Закройте $($setting.Process), чтобы мастер мог сохранить папку загрузок, и примените снова." "Close $($setting.Process) so the app can save the download folder, then apply again.")
+            }
+            Ini-Set $file $setting.Section $setting.Key $path.Replace('\', '/')
+            continue
+        }
         $text = if ($setting.Property) { ConvertTo-Json -Compress -InputObject ([ordered]@{ $setting.Property = $path }) } else { ConvertTo-Json -InputObject $path }
         [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding($false)))
     }
@@ -678,6 +727,30 @@ function Invoke-Step([string]$id, [string]$value) {
             $zone = Get-TimeZone -Id $value
             if ($script:apply) { Set-TimeZone -InputObject $zone }
             return (Result 0)
+        }
+        'E15' {
+            # The Downloads folder as Windows knows it (Explorer, browsers, "Save as"). Files already there are not moved.
+            Add-Type -Namespace WindowsFreshStart -Name KnownFolder -MemberDefinition @'
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHSetKnownFolderPath(ref Guid id, uint flags, IntPtr token, string path);
+'@
+            $downloads = [Guid]'374DE290-123F-4565-9164-39C4925E467B'
+            $path = (Expand "$value").Trim().TrimEnd('\')
+            if (-not $path -or -not [IO.Path]::IsPathRooted($path) -or -not (Test-Path -LiteralPath ([IO.Path]::GetPathRoot($path)))) {
+                throw (T "Папка «$path» недоступна: такого диска нет." "Folder “$path” is unavailable: there is no such drive.")
+            }
+            $pointer = [IntPtr]::Zero
+            $current = ''
+            if ([WindowsFreshStart.KnownFolder]::SHGetKnownFolderPath([ref]$downloads, 0, [IntPtr]::Zero, [ref]$pointer) -eq 0) {
+                $current = [Runtime.InteropServices.Marshal]::PtrToStringUni($pointer)
+                [Runtime.InteropServices.Marshal]::FreeCoTaskMem($pointer)
+            }
+            if ($current.TrimEnd('\') -eq $path) { return (Result 10) }
+            if (-not $script:apply) { return (Result 0) }
+            New-Item -Path $path -ItemType Directory -Force | Out-Null
+            $code = [WindowsFreshStart.KnownFolder]::SHSetKnownFolderPath([ref]$downloads, 0, [IntPtr]::Zero, $path)
+            if ($code -ne 0) { throw ((T 'Windows не приняла папку «Загрузки» (код 0x{0:X8}).' 'Windows did not accept the Downloads folder (code 0x{0:X8}).') -f $code) }
+            return (Result 13)
         }
         'D15' {
             if ($value -notmatch '^[a-zA-Z0-9-]{1,15}$' -or $value -match '^[-0-9]+$|^-|-$') { throw (T 'Имя ПК: латинские буквы, цифры и дефис, до 15 символов.' 'PC name: Latin letters, digits and hyphens, up to 15 characters.') }

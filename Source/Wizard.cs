@@ -47,7 +47,7 @@ namespace WindowsFreshStart
         }; } }
         // Steps that change Explorer or the taskbar; Explorer is restarted once at the end so they show up at once.
         static readonly HashSet<string> ExplorerSteps = new HashSet<string> {
-            "E01", "E02", "E03", "E04", "E05", "E06", "E07", "E10", "E12", "E14", "U01", "U03", "U04", "U05", "U06", "U09", "U10", "U11", "U12", "U20", "U21", "U22"
+            "E01", "E02", "E03", "E04", "E05", "E06", "E07", "E10", "E12", "E14", "U01", "U03", "U04", "U05", "U06", "U09", "U10", "U11", "U12", "U20", "U21", "U22", "E15"
         };
         static readonly HashSet<string> SlowChecks = new HashSet<string> { "F01", "F02", "F03", "F04", "F09", "P16", "D16" };
 
@@ -100,6 +100,12 @@ namespace WindowsFreshStart
         readonly ScrollViewer viewport = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false };
         readonly Grid header = new Grid { Margin = new Thickness(40, 28, 40, 16) };
+        // Shown above the page while the first check runs: why the options are locked and how far the check is.
+        readonly Border checkBanner = new Border { Background = WindowsTheme.AccentSoft, CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
+        readonly TextBlock checkBannerText = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        readonly ThinProgress checkBannerProgress = new ThinProgress { Margin = new Thickness(0, 8, 0, 0) };
+        int checkTotal;
         readonly TextBlock pageTitle = new TextBlock { FontSize = Styles.Title, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly TextBlock pageSubtitle = new TextBlock { Foreground = WindowsTheme.Muted, Margin = new Thickness(1, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock status = new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Status, TextTrimming = TextTrimming.CharacterEllipsis,
@@ -153,6 +159,11 @@ namespace WindowsFreshStart
                 if (preference.Value == null && !legacy && FollowsWindows(item)) fromWindows.Add(item.Id);
                 if (item.Id == "F10") disableRdp = preference.DisableRdp ?? false;
                 if (item.Id == "U16" && (String.IsNullOrEmpty(preference.Value) || preference.Value == "Картинка Windows")) values[item.Id] = "Текущий фон";
+                if (item.Id == "E15")
+                {
+                    if (String.IsNullOrEmpty(preference.Value)) values[item.Id] = DownloadsFolder();
+                    if (preference.Selected == null && !preference.Always) selected[item.Id] = false;
+                }
                 if (item.Id == "D15")
                 {
                     if (String.IsNullOrEmpty(preference.Value)) values[item.Id] = Environment.MachineName;

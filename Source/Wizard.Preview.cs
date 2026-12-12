@@ -119,13 +119,19 @@ namespace WindowsFreshStart
             {
                 // While the first check runs, only the ticks stay usable.
                 ShowStage(2);
+                var pendingChecks = catalog.Steps.Where(s => !probes.ContainsKey(s.Id)).Select(s => s.Id).Skip(40).ToList();
+                checkTotal = catalog.Steps.Count;
+                foreach (var id in pendingChecks) checking.Add(id);
                 checksInFlight++;
+                RefreshRows();
                 UpdateFooter();
                 UpdateLayout();
                 Ui.DoEvents();
                 if (settingControls.Count == 0 || settingControls.Any(c => c.IsEnabled)) passed = Issue(review, "Options not locked during the check");
                 else Snapshot(root, review, "freshstart-locked");
                 checksInFlight--;
+                foreach (var id in pendingChecks) checking.Remove(id);
+                RefreshRows();
                 UpdateFooter();
 
                 // The apply dialog, with its first page unfolded.
