@@ -59,6 +59,45 @@ function Rule-Matches($item) {
     return $current -eq $item[2]
 }
 
+# Whether an LSA secret exists: 1 yes, 0 no, -1 cannot tell (no admin rights). The value is wiped right away, never kept.
+function Lsa-Secret-State([string]$name) {
+    if (-not ('WindowsFreshStart.Lsa' -as [type])) {
+        Add-Type -Namespace WindowsFreshStart -Name Lsa -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct UNICODE_STRING { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+[StructLayout(LayoutKind.Sequential)] public struct OBJECT_ATTRIBUTES { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+[DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr system, ref OBJECT_ATTRIBUTES attributes, uint access, out IntPtr policy);
+[DllImport("advapi32.dll")] static extern uint LsaRetrievePrivateData(IntPtr policy, ref UNICODE_STRING key, out IntPtr data);
+[DllImport("advapi32.dll")] static extern uint LsaFreeMemory(IntPtr buffer);
+[DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr policy);
+public static int State(string name)
+{
+    var attributes = new OBJECT_ATTRIBUTES();
+    attributes.Length = Marshal.SizeOf(attributes);
+    IntPtr policy;
+    if (LsaOpenPolicy(IntPtr.Zero, ref attributes, 0x4, out policy) != 0) return -1;
+    var key = new UNICODE_STRING();
+    key.Buffer = Marshal.StringToHGlobalUni(name);
+    key.Length = (ushort)(name.Length * 2);
+    key.MaximumLength = (ushort)(key.Length + 2);
+    try
+    {
+        IntPtr data;
+        uint status = LsaRetrievePrivateData(policy, ref key, out data);
+        if (status == 0xC0000034) return 0;
+        if (status != 0) return -1;
+        if (data == IntPtr.Zero) return 0;
+        var secret = (UNICODE_STRING)Marshal.PtrToStructure(data, typeof(UNICODE_STRING));
+        if (secret.Buffer != IntPtr.Zero) for (int i = 0; i < secret.MaximumLength; i++) Marshal.WriteByte(secret.Buffer, i, 0);
+        LsaFreeMemory(data);
+        return secret.Length > 0 ? 1 : 0;
+    }
+    finally { Marshal.FreeHGlobal(key.Buffer); LsaClose(policy); }
+}
+'@
+    }
+    try { return [WindowsFreshStart.Lsa]::State($name) } catch { return -1 }
+}
+
 function Registry-Rule($items) {
     $pending = @($items | Where-Object { -not (Rule-Matches $_) })
     if ($pending.Count -eq 0) { return (Result 10) }
@@ -799,7 +838,12 @@ function Invoke-Step([string]$id, [string]$value) {
             $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
             $hello = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device'
             $desktop = 'HKCU:\Control Panel\Desktop'
-            $auto = (Read-Value $winlogon 'AutoAdminLogon') -eq '1' -and [bool](Read-Value $winlogon 'DefaultUserName')
+            $autoFlag = (Read-Value $winlogon 'AutoAdminLogon') -eq '1'
+            # netplwiz keeps the password as the LSA secret DefaultPassword. Without it (or with the PIN typed there)
+            # the flag stays on but Windows falls back to the PIN screen, so the flag alone does not mean "signs in by itself".
+            $secret = Lsa-Secret-State 'DefaultPassword'
+            $stored = [bool](Read-Value $winlogon 'DefaultPassword') -or $secret -ne 0
+            $auto = $autoFlag -and [bool](Read-Value $winlogon 'DefaultUserName') -and $stored
             $lock = @(& "$env:SystemRoot\System32\powercfg.exe" /query SCHEME_CURRENT SUB_NONE CONSOLELOCK 2>$null |
                 Select-String '0x[0-9a-f]{8}\s*$' | Select-Object -Last 2 | ForEach-Object {
                     [Convert]::ToInt32([regex]::Match([string]$_, '0x([0-9a-f]{8})\s*$', 'IgnoreCase').Groups[1].Value, 16) })
@@ -821,11 +865,11 @@ function Invoke-Step([string]$id, [string]$value) {
                 if ($auto) { return (Result 13) }
                 # Windows 11 hides the netplwiz checkbox while "Windows Hello only" sign-in is on.
                 if (Test-Path -LiteralPath $hello) { Write-Value $hello 'DevicePasswordLessBuildVersion' 0 }
-                return (Guide 'netplwiz' (T 'Снимите флажок «Требовать ввод имени пользователя и пароля», нажмите «ОК» и введите пароль учётной записи (не PIN-код). Пароль сохраняет Windows, мастер его не видит. Если флажка нет, перезагрузите ПК и откройте окно снова.' 'Clear “Users must enter a user name and password to use this computer”, press OK and type your account password (not the PIN). Windows keeps the password; the app never sees it. If the box is missing, restart the PC and open the window again.'))
+                return (Guide 'netplwiz' (T 'Снимите флажок «Требовать ввод имени пользователя и пароля» (если он уже снят, поставьте и снимите снова), нажмите «ОК» и дважды введите пароль учётной записи. Не PIN-код: для учётной записи Microsoft это пароль от неё, которым входите на account.microsoft.com. Если ввести PIN или неверный пароль, Windows ничего не скажет, но при запуске снова спросит PIN. Пароль сохраняет Windows, мастер его не видит. Если флажка нет, перезагрузите ПК и откройте окно снова.' 'Clear “Users must enter a user name and password to use this computer” (if it is already clear, tick it and clear it again), press OK and type your account password twice. Not the PIN: for a Microsoft account it is the password you use on account.microsoft.com. With the PIN or a wrong password Windows says nothing but asks for the PIN again at startup. Windows keeps the password; the app never sees it. If the box is missing, restart the PC and open the window again.'))
             }
-            if (-not $auto -and -not $wakeFree -and $pin) { return (Result 10) }
+            if (-not $autoFlag -and -not $wakeFree -and $pin) { return (Result 10) }
             if (-not $script:apply) { return (Result 0) }
-            if ($auto) {
+            if ($autoFlag) {
                 Write-Value $winlogon 'AutoAdminLogon' '0'
                 Remove-ItemProperty -LiteralPath $winlogon -Name 'DefaultPassword' -ErrorAction SilentlyContinue
             }
