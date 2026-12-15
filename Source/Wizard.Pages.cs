@@ -156,6 +156,9 @@ namespace WindowsFreshStart
             bar.Children.Add(apply);
             Place(footer, 2, 0);
             main.Children.Add(footer);
+            var caption = TitleBar.Buttons(this);
+            Place(caption, 0, 1);
+            root.Children.Add(caption);
             Ui.Tip(save, L.T("Запомнить отметки и параметры в Profile\\force-profile.json для следующего запуска.", "Remember ticks and options in Profile\\force-profile.json for the next run."));
         }
 

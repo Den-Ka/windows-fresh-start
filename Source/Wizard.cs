@@ -173,6 +173,7 @@ namespace WindowsFreshStart
 
             if (!preview) OpenLog();
             WireLayout();
+            TitleBar.Extend(this, root);
             BuildLayout();
             ShowStage(1);
             if (!preview && !halted) ContentRendered += async (s, e) => await CheckAll(catalog.Steps);
