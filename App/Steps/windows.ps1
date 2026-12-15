@@ -844,9 +844,10 @@ function Invoke-Step([string]$id, [string]$value) {
             $secret = Lsa-Secret-State 'DefaultPassword'
             $stored = [bool](Read-Value $winlogon 'DefaultPassword') -or $secret -ne 0
             $auto = $autoFlag -and [bool](Read-Value $winlogon 'DefaultUserName') -and $stored
-            $lock = @(& "$env:SystemRoot\System32\powercfg.exe" /query SCHEME_CURRENT SUB_NONE CONSOLELOCK 2>$null |
+            $lock = @(& "$env:SystemRoot\System32\powercfg.exe" /qh SCHEME_CURRENT SUB_NONE CONSOLELOCK 2>$null |
                 Select-String '0x[0-9a-f]{8}\s*$' | Select-Object -Last 2 | ForEach-Object {
                     [Convert]::ToInt32([regex]::Match([string]$_, '0x([0-9a-f]{8})\s*$', 'IgnoreCase').Groups[1].Value, 16) })
+            # CONSOLELOCK is a hidden setting: plain /query leaves it out, /qh shows it.
             # Modern-standby PCs keep "sign in after sleep" in DelayLockInterval instead (-1 = never).
             $wakeFree = if ($lock.Count -eq 2) { ($lock | Where-Object { $_ -ne 0 }).Count -eq 0 } else { (Read-Value $desktop 'DelayLockInterval') -eq -1 }
             $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
