@@ -595,6 +595,15 @@ function Invoke-Step([string]$id, [string]$value) {
             if (@(Installed '^Microsoft Edge$').Count -eq 0) { return (Result 11) }
             return (Registry-Rule $rule)
         }
+        'A07' {
+            # Without the Game Bar, Windows still opens ms-gamingoverlay: when a game starts (game capture),
+            # and on the controller's Xbox button. With nothing to open it, it asks to look in the Store. Turn those off too.
+            $flags = Registry-Rule @(@('HKCU:\System\GameConfigStore', 'GameDVR_Enabled', 0, 1),
+                @('HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR', 'AppCaptureEnabled', 0, 1),
+                @('HKCU:\Software\Microsoft\GameBar', 'UseNexusForGameBarEnabled', 0, 1))
+            $present = @($names | ForEach-Object { Packages $_ } | Where-Object { -not $_.NonRemovable })
+            if ($present.Count -eq 0) { return $flags }
+        }
         'S27' {
             if ((Packages 'Microsoft.XboxGamingOverlay').Count -eq 0) { return (Result 11) }
             $on = [int]($value -eq 'Вкл')

@@ -101,7 +101,7 @@
     "A37": { "Title": "Remove the Tips app", "Description": "Removes the app with hints on using Windows." },
     "F06": { "Title": "Remove Quick Assist", "Description": "Removes the Microsoft app through which another person can help you remotely." },
     "A06": { "Title": "Remove the Xbox app", "Description": "Removes the app for Xbox and PC Game Pass." },
-    "A07": { "Title": "Remove the Xbox Game Bar", "Description": "Removes the Win + G bar and its built-in recording." },
+    "A07": { "Title": "Remove the Xbox Game Bar", "Description": "Removes the Win + G bar and its built-in recording. It also turns off game capture and opening the bar with the Xbox button on a controller; otherwise Windows looks for the removed bar whenever a game starts and offers the Microsoft Store." },
     "A08": { "Title": "Remove Xbox sign-in", "Description": "Removes the component for signing in to an Xbox account. Games that sign in through Xbox may stop starting." },
     "A09": { "Title": "Remove Xbox gaming services", "Description": "Removes Xbox gaming services. PC Game Pass games and some Microsoft Store games may stop starting." },
     "A10": { "Title": "Remove Xbox game overlays", "Description": "Removes Xbox service windows that some games use for sign-in and invitations." },
