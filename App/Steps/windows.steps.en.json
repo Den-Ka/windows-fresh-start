@@ -8,7 +8,7 @@
     "D08": { "Title": "Time zone", "Description": "The time zone Windows uses for the clock. The system language and date format do not change." },
     "D15": { "Title": "PC name", "Description": "The computer's name on the network and in your Microsoft account. Latin letters, digits and hyphens, up to 15 characters. Takes effect after a restart.", "Input": "New PC name" },
     "S20": { "Title": "Screen off and sleep", "Description": "After how many idle minutes the screen turns off and the PC goes to sleep, separately on mains and on battery. 0 means never.", "Input": "Idle minutes" },
-    "D20": { "Title": "Sign in to Windows without a PIN", "Description": "Windows signs in by itself, with no PIN or password, also after sleep. “With PIN” brings the usual sign-in back." },
+    "D20": { "Title": "Sign in to Windows without a PIN", "Description": "Windows signs in by itself, with no PIN or password, also after sleep. When it runs, the app asks once for the account password (for a Microsoft account, that account's password, not the PIN), checks it and hands it to Windows. “With PIN” brings the usual sign-in back." },
     "D18": { "Title": "Check Windows activation", "Description": "If Windows is not activated, the app tries to activate it with this computer's license. If that fails, the step shows up in the summary." },
     "E01": { "Title": "What File Explorer opens", "Description": "The page File Explorer opens with (also Win + E): “This PC” with your drives, or “Home” with recent files." },
     "E02": { "Title": "File extensions", "Description": "Show the endings of file names, such as .jpg, .zip and .exe. With them visible, it is easier to tell a document from a program with a similar icon." },

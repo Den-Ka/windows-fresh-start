@@ -193,6 +193,8 @@ namespace WindowsFreshStart
                 if (check.Code == Runner.Ready || check.Code == Runner.Manual)
                 {
                     var outcome = await Run(item, "apply");
+                    // Automatic sign-in needs the account password: the app asks for it itself instead of sending the user to netplwiz.
+                    if (item.Id == "D20" && outcome.Code == Runner.Manual && !preview && PromptAutoSignIn()) outcome = new Outcome { Code = Runner.Ready };
                     Write(item.Id, L.T("Выполнение: ", "Run: ") + CodeName(outcome.Code), outcome.Message);
                     final = outcome;
                     if (outcome.Code == Runner.Ready)

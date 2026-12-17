@@ -301,6 +301,36 @@ namespace WindowsFreshStart
     </Setter>
   </Style>
 
+  <Style TargetType=""PasswordBox"">
+    <Setter Property=""Foreground"" Value=""{DynamicResource Text}""/>
+    <Setter Property=""SelectionBrush"" Value=""{DynamicResource Accent}""/>
+    <Setter Property=""FontSize"" Value=""13.333""/>
+    <Setter Property=""Height"" Value=""34""/>
+    <Setter Property=""Padding"" Value=""8,0""/>
+    <Setter Property=""FocusVisualStyle"" Value=""{x:Null}""/>
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""PasswordBox"">
+          <Grid>
+            <Border x:Name=""Face"" CornerRadius=""4"" Background=""{DynamicResource Field}"" BorderBrush=""{DynamicResource FieldBorder}"" BorderThickness=""1"" SnapsToDevicePixels=""True"">
+              <ScrollViewer x:Name=""PART_ContentHost"" Margin=""{TemplateBinding Padding}"" VerticalAlignment=""Center"" Focusable=""False""
+                  HorizontalScrollBarVisibility=""Hidden"" VerticalScrollBarVisibility=""Hidden""/>
+            </Border>
+            <Border x:Name=""Bar"" Height=""2"" VerticalAlignment=""Bottom"" Margin=""4,0,4,1"" CornerRadius=""1"" Background=""{DynamicResource Accent}"" Visibility=""Collapsed""/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""Face"" Property=""BorderBrush"" Value=""{DynamicResource Muted}""/></Trigger>
+            <Trigger Property=""IsKeyboardFocusWithin"" Value=""True"">
+              <Setter TargetName=""Face"" Property=""BorderBrush"" Value=""{DynamicResource Accent}""/>
+              <Setter TargetName=""Bar"" Property=""Visibility"" Value=""Visible""/>
+            </Trigger>
+            <Trigger Property=""IsEnabled"" Value=""False""><Setter TargetName=""Face"" Property=""Background"" Value=""{DynamicResource ButtonDisabled}""/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key=""ScrollPage"" TargetType=""RepeatButton"">
     <Setter Property=""Focusable"" Value=""False""/>
     <Setter Property=""IsTabStop"" Value=""False""/>

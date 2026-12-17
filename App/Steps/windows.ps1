@@ -843,7 +843,13 @@ function Invoke-Step([string]$id, [string]$value) {
             # the flag stays on but Windows falls back to the PIN screen, so the flag alone does not mean "signs in by itself".
             $secret = Lsa-Secret-State 'DefaultPassword'
             $stored = [bool](Read-Value $winlogon 'DefaultPassword') -or $secret -ne 0
-            $auto = $autoFlag -and [bool](Read-Value $winlogon 'DefaultUserName') -and $stored
+            # A Microsoft account signs in by its e-mail (domain MicrosoftAccount). netplwiz writes the short local name instead,
+            # which fails and leaves a second tile of the same user on the sign-in screen.
+            $email = @(Get-ChildItem 'HKCU:\Software\Microsoft\IdentityCRL\UserExtendedProperties' -ErrorAction SilentlyContinue |
+                ForEach-Object PSChildName | Where-Object { $_ -match '@' }) | Select-Object -First 1
+            $name = Read-Value $winlogon 'DefaultUserName'
+            $nameOk = if ($email) { $name -eq $email -and (Read-Value $winlogon 'DefaultDomainName') -eq 'MicrosoftAccount' } else { [bool]$name }
+            $auto = $autoFlag -and $nameOk -and $stored
             $lock = @(& "$env:SystemRoot\System32\powercfg.exe" /qh SCHEME_CURRENT SUB_NONE CONSOLELOCK 2>$null |
                 Select-String '0x[0-9a-f]{8}\s*$' | Select-Object -Last 2 | ForEach-Object {
                     [Convert]::ToInt32([regex]::Match([string]$_, '0x([0-9a-f]{8})\s*$', 'IgnoreCase').Groups[1].Value, 16) })
@@ -866,7 +872,8 @@ function Invoke-Step([string]$id, [string]$value) {
                 if ($auto) { return (Result 13) }
                 # Windows 11 hides the netplwiz checkbox while "Windows Hello only" sign-in is on.
                 if (Test-Path -LiteralPath $hello) { Write-Value $hello 'DevicePasswordLessBuildVersion' 0 }
-                return (Guide 'netplwiz' (T 'Снимите флажок «Требовать ввод имени пользователя и пароля» (если он уже снят, поставьте и снимите снова), нажмите «ОК» и дважды введите пароль учётной записи. Не PIN-код: для учётной записи Microsoft это пароль от неё, которым входите на account.microsoft.com. Если ввести PIN или неверный пароль, Windows ничего не скажет, но при запуске снова спросит PIN. Пароль сохраняет Windows, мастер его не видит. Если флажка нет, перезагрузите ПК и откройте окно снова.' 'Clear “Users must enter a user name and password to use this computer” (if it is already clear, tick it and clear it again), press OK and type your account password twice. Not the PIN: for a Microsoft account it is the password you use on account.microsoft.com. With the PIN or a wrong password Windows says nothing but asks for the PIN again at startup. Windows keeps the password; the app never sees it. If the box is missing, restart the PC and open the window again.'))
+                # The app asks for the password itself and checks it before saving (AutoSignIn.cs).
+                return (Guide '' (T 'Автовход не настроен: нужен пароль учётной записи. Примените пункт снова и введите пароль в окне мастера. Для учётной записи Microsoft это пароль от неё (для account.microsoft.com), не PIN-код.' 'Automatic sign-in is not set up: it needs the account password. Apply the step again and type the password in the app''s window. For a Microsoft account it is that account''s password (for account.microsoft.com), not the PIN.'))
             }
             if (-not $autoFlag -and -not $wakeFree -and $pin) { return (Result 10) }
             if (-not $script:apply) { return (Result 0) }

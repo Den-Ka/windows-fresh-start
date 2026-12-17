@@ -71,6 +71,49 @@ namespace WindowsFreshStart
             return dialog.Result;
         }
 
+        // Asks for the account password for automatic sign-in and sets it up; a wrong password can be typed again right here.
+        bool PromptAutoSignIn()
+        {
+            var account = AutoSignIn.Account();
+            bool microsoft = account[1] == "MicrosoftAccount";
+            string heading = L.T("Вход без PIN-кода", "Sign in without a PIN");
+            string lead = microsoft
+                ? L.T("Введите пароль от учётной записи Microsoft ", "Type the password of the Microsoft account ") + account[0] +
+                  L.T(", тот, что для account.microsoft.com. Не PIN-код. Windows сначала проверит пароль, а потом сохранит его в своё защищённое хранилище; мастер его не запоминает.",
+                      ", the one for account.microsoft.com. Not the PIN. Windows checks the password first and then keeps it in its protected store; the app does not keep it.")
+                : L.T("Введите пароль учётной записи ", "Type the password of the account ") + account[0] +
+                  L.T(". Не PIN-код. Windows сначала проверит пароль, а потом сохранит его в своё защищённое хранилище; мастер его не запоминает.",
+                      ". Not the PIN. Windows checks the password first and then keeps it in its protected store; the app does not keep it.");
+            var dialog = new Dialog(this, heading, 520, 270);
+            Grid layout;
+            var bar = DialogLayout(dialog, heading, lead, out layout);
+            var content = new StackPanel();
+            var box = new PasswordBox { Height = 34, Padding = new Thickness(8, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            Ui.Name(box, L.T("Пароль", "Password"));
+            var error = new TextBlock { Foreground = WindowsTheme.Danger, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+            content.Children.Add(box);
+            content.Children.Add(error);
+            Place(content, 2, 0);
+            layout.Children.Add(content);
+            var accept = new ActionButton { Text = L.T("Сохранить", "Save"), Primary = true, MinWidth = 120, MinHeight = 36, IsDefault = true };
+            var cancel = dialog.Button(L.T("Отмена", "Cancel"), "cancel", false);
+            cancel.Margin = new Thickness(0, 0, 8, 0);
+            cancel.IsCancel = true;
+            accept.Click += (s, e) => {
+                string problem = box.SecurePassword.Length == 0 ? L.T("Введите пароль.", "Type the password.") : AutoSignIn.Apply(box.Password);
+                if (problem == null) { dialog.Result = "ok"; dialog.Close(); return; }
+                error.Text = problem;
+                error.Visibility = Visibility.Visible;
+                box.Clear();
+                box.Focus();
+            };
+            AddButton(bar, accept);
+            AddButton(bar, cancel);
+            dialog.ContentRendered += (s, e) => box.Focus();
+            dialog.ShowDialog();
+            return dialog.Result == "ok";
+        }
+
         bool Confirm(List<Step> queue)
         {
             var dialog = BuildConfirm(queue);
