@@ -63,6 +63,7 @@
     "I14": { "Title": "Install Spotify", "Description": "The Spotify music service. Installed from Microsoft Store: unlike the usual installer, this version installs from the app without permission errors." },
     "I15": { "Title": "Install OBS Studio", "Description": "A program for screen recording and live streaming." },
     "I16": { "Title": "Install ShareX", "Description": "A program for screenshots and screen recording." },
+    "I33": { "Title": "Install Obsidian", "Description": "Notes kept as plain Markdown files on your drive: links between notes, tags, a graph of connections and plugins.", "Input": "Install folder" },
     "I21": { "Title": "Install qBittorrent", "Description": "A program for downloading and sharing files over BitTorrent. After installing, the app sets its download folder below.", "Fields": { "SavePath": "Download folder" } },
     "I10": { "Title": "Install Steam", "Description": "A game store and library. Games are installed separately.", "Input": "Install folder" },
     "I11": { "Title": "Install Epic Games Launcher", "Description": "The Epic Games store and game launcher.", "Input": "Install folder" },

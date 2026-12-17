@@ -224,6 +224,7 @@
       "Arguments": "/VERYSILENT /NORESTART"
     },
     "I32": { "Name": "^SyncTrayzor", "Url": "https://syncthing.net/downloads/", "Package": "GermanCoding.SyncTrayzor" },
+    "I33": { "Name": "^Obsidian", "Url": "https://obsidian.md/download", "Child": "Obsidian.exe", "Package": "Obsidian.Obsidian" },
     "F10": {
       "Name": "^RustDesk",
       "Url": "https://github.com/rustdesk/rustdesk/releases/latest",

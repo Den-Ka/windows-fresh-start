@@ -101,7 +101,9 @@ namespace WindowsFreshStart
                 apply.IsEnabled = true;
             }
             status.Text = L.T("Обновляем состояние…", "Updating status…");
-            await CheckAll(catalog.Steps);
+            // Only what this run touched is checked again, plus steps that had nothing to act on: an install or a removal may change that.
+            var ran = new HashSet<string>(queue.Select(s => s.Id));
+            await CheckAll(catalog.Steps.Where(s => { Outcome probe; return ran.Contains(s.Id) || (s.Stage != Catalog.RemoveStage && probes.TryGetValue(s.Id, out probe) && probe.Code == Runner.NoTarget); }));
             progress.Visibility = Visibility.Collapsed;
             int done = results.Count(r => r.Kind == ResultKind.Applied || r.Kind == ResultKind.Already);
             int manual = results.Count(r => r.Kind == ResultKind.Manual || r.Kind == ResultKind.Info);

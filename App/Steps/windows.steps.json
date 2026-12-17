@@ -752,6 +752,20 @@
     ]
   },
   {
+    "Id": "I33",
+    "Icon": "obsidian",
+    "Title": "Установить Obsidian",
+    "Description": "Заметки в обычных файлах Markdown на вашем диске: ссылки между заметками, теги, граф связей и плагины.",
+    "Default": false,
+    "Stage": 4,
+    "Order": 51,
+    "Group": "Повседневные программы",
+    "Handler": "windows.ps1",
+    "Input": "Папка установки",
+    "Value": "C:\\Program Files\\Obsidian",
+    "Browse": true
+  },
+  {
     "Id": "I10",
     "Icon": "steam",
     "Title": "Установить Steam",
