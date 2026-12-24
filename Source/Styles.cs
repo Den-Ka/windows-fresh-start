@@ -109,7 +109,7 @@ namespace WindowsFreshStart
       <Setter.Value>
         <ControlTemplate TargetType=""CheckBox"">
           <StackPanel Orientation=""Horizontal"" HorizontalAlignment=""Right"" Background=""Transparent"">
-            <TextBlock Text=""{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"" MinWidth=""44"" TextAlignment=""Right"" Margin=""0,0,10,0"" VerticalAlignment=""Center""/>
+            <TextBlock x:Name=""State"" Text=""{DynamicResource ToggleOff}"" Width=""44"" TextAlignment=""Right"" Margin=""0,0,10,0"" VerticalAlignment=""Center""/>
             <Grid Width=""40"" Height=""20"" VerticalAlignment=""Center"">
               <Border x:Name=""Track"" CornerRadius=""10"" Background=""{DynamicResource Field}"" BorderBrush=""{DynamicResource Muted}"" BorderThickness=""1""/>
               <Ellipse x:Name=""Knob"" Width=""12"" Height=""12"" Margin=""4,0"" HorizontalAlignment=""Left"" Fill=""{DynamicResource Muted}""/>
@@ -119,6 +119,7 @@ namespace WindowsFreshStart
             <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""Track"" Property=""BorderBrush"" Value=""{DynamicResource Text}""/></Trigger>
             <!-- Grey while the step is not ticked; blue (fill when on, outline when off) once it will be applied: Tag = armed. -->
             <Trigger Property=""IsChecked"" Value=""True"">
+              <Setter TargetName=""State"" Property=""Text"" Value=""{DynamicResource ToggleOn}""/>
               <Setter TargetName=""Track"" Property=""Background"" Value=""{DynamicResource Muted}""/>
               <Setter TargetName=""Track"" Property=""BorderThickness"" Value=""0""/>
               <Setter TargetName=""Knob"" Property=""HorizontalAlignment"" Value=""Right""/>

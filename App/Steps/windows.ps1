@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 # Codes: 0 ready, 10 already done, 11 not applicable, 12 needs the user (output: target, then directions),
-# 13 applied and verified, 14 blocked (output: reason), 20 restart pending. Anything else is an error.
+# 13 applied and verified, 14 blocked (output: reason), 15 needs a newer Windows (output: which one), 20 restart pending.
+# Anything else is an error.
 class StepResult {
     [int]$Code
     [string]$Output
@@ -52,6 +53,19 @@ function Write-Value([string]$path, [string]$name, $value) {
     if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
     $type = if ($value -is [string]) { 'String' } elseif ($value -is [byte[]]) { 'Binary' } else { 'DWord' }
     New-ItemProperty -LiteralPath $path -Name $name -Value $value -PropertyType $type -Force | Out-Null
+}
+
+# "Requires" in actions.json: the oldest Windows a step works on, as build.update. Returns the answer for an older one.
+function Windows-Build {
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $build = Read-Value $key 'CurrentBuild'
+    if ($build) { return [version]"$build.$([int](Read-Value $key 'UBR'))" }
+}
+function Too-Old([string]$id) {
+    $needs = $data.Requires.$id
+    $here = Windows-Build
+    if (-not $needs -or -not $here -or $here -ge [version]$needs.Build) { return }
+    Result 15 ((T 'Для этого пункта нужна {0} или новее, а здесь сборка {1}. Обновите Windows: «Параметры» → «Центр обновления Windows».' 'This step needs {0} or newer, and this PC has build {1}. Update Windows in Settings → Windows Update.') -f $needs.Name, $here)
 }
 
 function On-Off([bool]$on) { if ($on) { T 'Вкл.' 'On' } else { T 'Откл.' 'Off' } }
@@ -571,18 +585,202 @@ function From-Catalog($item, $programs) {
     return $false
 }
 
-function Pin-State {
-    $items = Apps-Folder
-    $programs = @(Catalog-Programs)
-    $pinned = @($items | Where-Object { Verb $_ '^(Открепить от меню|Открепить от начального|Unpin from Start)' })
-    $extra = @($pinned | Where-Object { $_.Name -notmatch $data.Pins.Keep -and -not (From-Catalog $_ $programs) })
-    $missing = foreach ($pattern in $data.Pins.Want) {
-        $present = @($items | Where-Object { $_.Name -match "^($pattern)$" })
-        if ($present.Count -and -not @($pinned | Where-Object { $_.Name -match "^($pattern)$" }).Count) { $present[0].Name }
+# ── Pins in Start ──
+# Windows has no command that adds one pin, but it can export the whole list and take a whole list back (the policy
+# ConfigureStartPins, Windows 11 24H2 and newer). So the list is read, changed and handed back. The policy is there only
+# for those seconds: afterwards the pins belong to the user again.
+$pinPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+
+function Read-StartPins([int]$seconds = 20) {
+    $folder = Join-Path $env:FRESHSTART_ROOT 'Profile\Temp'
+    New-Item -Path $folder -ItemType Directory -Force | Out-Null
+    $file = Join-Path $folder ('start-pins-' + [guid]::NewGuid().ToString('N') + '.json')
+    $clock = [Diagnostics.Stopwatch]::StartNew(); $started = $false
+    try {
+        while ($true) {
+            # The export asks the running Start menu, which needs a moment after a restart.
+            try {
+                Export-StartLayout -Path $file -ErrorAction Stop
+                $list = ([IO.File]::ReadAllText($file) | ConvertFrom-Json).pinnedList
+                return , @($list | Where-Object { $_ })
+            } catch { $reason = $_.Exception.Message }
+            if ($clock.Elapsed.TotalSeconds -ge $seconds) { throw ((T 'Windows не отдала список закреплённого в «Пуске»: ' 'Windows did not give the list of Start pins: ') + $reason) }
+            if (-not $started -and $clock.Elapsed.TotalSeconds -ge 8) {
+                $started = $true
+                Start-Process explorer.exe 'shell:AppsFolder\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy!App'
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+}
+
+function Pin-Key($pin) {
+    $property = @($pin.PSObject.Properties)[0]
+    if ($property.Name -eq 'secondaryTile') { return 'secondaryTile:' + $property.Value.tileId }
+    return ($property.Name + ':' + (Expand "$($property.Value)")).ToLowerInvariant()
+}
+
+# Hands a whole list to Start and returns the list Start has afterwards.
+function Write-StartPins($pins, $before) {
+    foreach ($name in 'ConfigureStartPins', 'ConfigureStartPinsJSON') {
+        if ($null -ne (Read-Value $pinPolicy $name)) { throw (T 'Закреплениями в «Пуске» управляет организация.' 'Start pins are managed by your organization.') }
     }
-    $discord = @($items | Where-Object { $_.Name -eq 'Discord' }).Count -gt 0 -and
-        -not (Test-Path -LiteralPath "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Discord.lnk")
-    [pscustomobject]@{ Extra = $extra; Missing = @($missing); Discord = $discord }
+    # The previous list stays next to the app, in case the user wants it back.
+    $saved = Join-Path $env:FRESHSTART_ROOT 'Profile\Start pins'
+    New-Item -Path $saved -ItemType Directory -Force | Out-Null
+    ConvertTo-Json -InputObject ([ordered]@{ pinnedList = @($before) }) -Depth 9 | Set-Content -LiteralPath (Join-Path $saved ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.json')) -Encoding UTF8
+    # Start skips a list it has already taken once; the stamp makes every list new.
+    $json = ConvertTo-Json -InputObject ([ordered]@{ applyOnce = $true; stamp = [guid]::NewGuid().ToString('N'); pinnedList = @($pins) }) -Depth 9 -Compress
+    $wanted = (@($pins | ForEach-Object { Pin-Key $_ }) | Sort-Object) -join '|'
+    $had = Test-Path -LiteralPath $pinPolicy
+    try {
+        Write-Value $pinPolicy 'ConfigureStartPinsJSON' $json
+        Write-Value $pinPolicy 'ConfigureStartPins' 1
+        Restart-StartMenu
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 700
+            $now = Read-StartPins 30
+        } while (((@($now | ForEach-Object { Pin-Key $_ }) | Sort-Object) -join '|') -ne $wanted -and $clock.Elapsed.TotalSeconds -lt 15)
+    } finally {
+        foreach ($name in 'ConfigureStartPins', 'ConfigureStartPinsJSON') { Remove-ItemProperty -LiteralPath $pinPolicy -Name $name -ErrorAction SilentlyContinue }
+        if (-not $had) { Remove-Item -LiteralPath $pinPolicy -ErrorAction SilentlyContinue }
+    }
+    # Only what is left without the policy, after Start has read its own list again, counts as done.
+    Restart-StartMenu
+    Start-Sleep -Milliseconds 700
+    $now = Read-StartPins 30
+    $kept = @($now | ForEach-Object { Pin-Key $_ }); $old = @($before | ForEach-Object { Pin-Key $_ })
+    $items = Apps-Folder
+    $lost = @($pins | Where-Object { (Pin-Key $_) -in $old -and (Pin-Key $_) -notin $kept } | ForEach-Object { Pin-App $_ $items } | Where-Object { $_ })
+    if ($lost.Count) { throw ((T 'Из «Пуска» пропали закрепления: {0}. Прежний список сохранён в папке {1}' 'Some pins are gone from Start: {0}. The previous list is saved in {1}') -f (($lost | ForEach-Object Name) -join ', '), $saved) }
+    return , @($now)
+}
+
+# Why the list must not be handed back, or nothing. Handing back a list with gaps would lose the user's pins.
+function Pin-Problem($pins, $items) {
+    $odd = @($pins | Where-Object { @($_.PSObject.Properties)[0].Name -notin 'packagedAppId', 'desktopAppId', 'desktopAppLink', 'secondaryTile' })
+    # Every app Windows calls pinned must be in the list.
+    $apps = @($pins | ForEach-Object { Pin-App $_ $items })
+    $lost = @($items | Where-Object { Verb $_ '^(Открепить от меню|Открепить от начального|Unpin from Start)' } | Where-Object {
+        $target = "$($_.ExtendedProperty('System.Link.TargetParsingPath'))"
+        $_.Name -notin $apps.Name -and -not ($target -and $target -in @($apps | ForEach-Object { "$($_.ExtendedProperty('System.Link.TargetParsingPath'))" }))
+    })
+    if ($odd.Count -or $lost.Count) {
+        return (T 'В «Пуске» есть папки или закрепления, которые Windows не отдаёт списком. Чтобы не потерять их, закрепления оставлены как есть.' 'Start has folders or pins that Windows does not export. To keep them, the pins were left as they are.')
+    }
+}
+
+# Shortcuts in the Start menu that start something: no uninstallers, help files or autostart entries.
+function Start-Links {
+    Cached 'links' {
+        $shell = New-Object -ComObject WScript.Shell
+        Get-ChildItem -LiteralPath "$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue |
+            Where-Object { $_.BaseName -notmatch '(?i)uninstall|удал|деинстал' -and $_.FullName -notlike '*\Programs\Startup\*' } | ForEach-Object {
+                $link = $shell.CreateShortcut($_.FullName)
+                if ($link.TargetPath -notmatch '(?i)\.(chm|hlp|txt|html?|pdf|url)$') { [pscustomobject]@{ File = $_.FullName; Name = $_.BaseName; Target = $link.TargetPath; Arguments = $link.Arguments } }
+            }
+    }
+}
+
+# The pin of an installed program as Start writes it, or nothing when the program is not in the Start menu.
+function Program-Pin($program) {
+    $package = if ($program.Appx) { Packages $program.Appx | Select-Object -First 1 }
+    if ($package) {
+        $app = @((Get-AppxPackageManifest $package).Package.Applications.Application)[0]
+        if ($app.Id) { return [pscustomobject]@{ packagedAppId = $package.PackageFamilyName + '!' + $app.Id } }
+    }
+    $links = @(Start-Links | Sort-Object { $_.Name.Length })
+    $found = $null
+    foreach ($name in @($program.StartName, $program.Name) | Where-Object { $_ }) {
+        if (-not $found) { $found = $links | Where-Object { $_.Name -match $name } | Select-Object -First 1 }
+    }
+    if (-not $found -and $program.Name) {
+        # Called differently in Start: recognised by the file it starts, then by the program's folder.
+        $file = Installed $program.Name | ForEach-Object { Icon-Program $_ } | Select-Object -First 1
+        if ($file) { $found = $links | Where-Object { $_.Target -eq $file } | Select-Object -First 1 }
+        foreach ($folder in Program-Folders $program) {
+            if (-not $found) { $found = $links | Where-Object { $_.Target.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $_.Target -Leaf) -notmatch $uninstallerName } | Select-Object -First 1 }
+        }
+    }
+    if ($found) { return [pscustomobject]@{ desktopAppLink = $found.File.Replace($env:ProgramData, '%ALLUSERSPROFILE%').Replace($env:APPDATA, '%APPDATA%') } }
+}
+
+# The same program may have two shortcuts (for all users and for this one), so what they start counts too.
+function Is-Pinned($pin, $pins) {
+    $key = Pin-Key $pin
+    if (@($pins | Where-Object { (Pin-Key $_) -eq $key }).Count) { return $true }
+    if (-not $pin.desktopAppLink) { return $false }
+    $links = Start-Links
+    $own = $links | Where-Object { $_.File -eq (Expand $pin.desktopAppLink) } | Select-Object -First 1
+    if (-not $own -or -not $own.Target) { return $false }
+    foreach ($other in @($pins | Where-Object { $_.desktopAppLink })) {
+        $path = Expand $other.desktopAppLink
+        if (@($links | Where-Object { $_.File -eq $path -and $_.Target -eq $own.Target -and $_.Arguments -eq $own.Arguments }).Count) { return $true }
+    }
+    return $false
+}
+
+# What a pin stands for: its name in Start, app ID and file. Nothing when the app is gone (Start does not show such a pin).
+function Pin-App($pin, $items) {
+    $id = if ($pin.packagedAppId) { $pin.packagedAppId } else { $pin.desktopAppId }
+    if ($id) { return ($items | Where-Object { $_.Path -eq $id } | Select-Object -First 1) }
+    if (-not $pin.desktopAppLink) { return }
+    $file = Expand $pin.desktopAppLink
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($file).TargetPath
+    $name = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $file)).ParseName((Split-Path $file -Leaf)).Name   # as Start shows it, translated
+    [pscustomobject]@{ Name = ($name -replace '\.lnk$'); Path = ''; Target = $target } |
+        Add-Member -MemberType ScriptMethod -Name ExtendedProperty -Value { param($key) $this.Target } -PassThru
+}
+
+# Extra: pinned, but neither a standard app nor from the catalog. Missing: standard apps that are not pinned.
+function Pin-State($pins, $items) {
+    $programs = @(Catalog-Programs)
+    $names = @(); $extra = @(); $keep = @()
+    foreach ($pin in $pins) {
+        $app = Pin-App $pin $items
+        if ($app) { $names += $app.Name }
+        if ($app -and $app.Name -notmatch $data.Pins.Keep -and -not (From-Catalog $app $programs)) { $extra += $app.Name } else { $keep += $pin }
+    }
+    $missing = @(); $add = @()
+    foreach ($pattern in $data.Pins.Want) {
+        if (@($names | Where-Object { $_ -match "^($pattern)$" }).Count) { continue }
+        $present = $items | Where-Object { $_.Name -match "^($pattern)$" -and $_.Path -match '^[^\\]+_[a-z0-9]{13}!' } | Select-Object -First 1
+        if ($present) { $missing += $present.Name; $add += [pscustomobject]@{ packagedAppId = $present.Path } }
+    }
+    [pscustomobject]@{ Extra = $extra; Missing = $missing; Pins = @($keep) + @($add) }
+}
+
+function Pin-Summary($extra, $missing) {
+    (@(
+        if (@($missing).Count) { (T 'Закрепить: ' 'Pin: ') + (@($missing) -join ', ') + '.' }
+        if (@($extra).Count) { (T 'Открепить: ' 'Unpin: ') + (@($extra) -join ', ') + '.' }
+    ) -join ' ')
+}
+
+# ── Microsoft Edge that Windows does not let go ──
+function Edge-Folders {
+    [Environment]::GetFolderPath('CommonPrograms'); [Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('CommonDesktopDirectory'); [Environment]::GetFolderPath('Desktop')
+    "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch"; "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+}
+
+function Edge-Shortcuts { @(Edge-Folders | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft Edge.lnk' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique) }
+
+function Edge-Hidden($edge) { return ($edge.SystemComponent -eq 1 -and @(Edge-Shortcuts).Count -eq 0) }
+
+# Takes Edge out of sight: no shortcuts, not in "Installed apps". Its files stay, and the shortcuts are kept in Profile\Edge.
+function Hide-Edge($edge) {
+    $kept = Join-Path $env:FRESHSTART_ROOT 'Profile\Edge'
+    New-Item -Path $kept -ItemType Directory -Force | Out-Null
+    $item = Apps-Folder | Where-Object { $_.Name -eq 'Microsoft Edge' } | Select-Object -First 1
+    $verb = if ($item) { Verb $item '^(Открепить от панели задач|Unpin from taskbar)' }
+    if ($verb) { try { $verb.DoIt() } catch { } }
+    foreach ($file in @(Edge-Shortcuts)) {
+        Copy-Item -LiteralPath $file -Destination (Join-Path $kept 'Microsoft Edge.lnk') -Force
+        Remove-Item -LiteralPath $file -Force
+    }
+    Write-Value $edge.PSPath 'SystemComponent' 1
 }
 
 # "Settings" of an installer: after installation, folders from the step's fields are written into the program's
@@ -677,6 +875,11 @@ function Invoke-Step([string]$id, [string]$value) {
         $place = Locate-Program $program
         if (-not $place.Folder -and -not $place.Launch) { return (Result 11) }
         return (Result 0 (ConvertTo-Json -InputObject $place -Compress))
+    }
+    # Steps that may not concern this PC at all (Recall) look at the version themselves, further down.
+    if ($id -ne 'P16') {
+        $old = Too-Old $id
+        if ($old) { return $old }
     }
     if ($data.Installers.$id.Settings) {
         # Install as usual; once the program is there, its settings get the folders from the step's fields.
@@ -777,7 +980,13 @@ function Invoke-Step([string]$id, [string]$value) {
         'P16' {
             $recall = Get-WindowsOptionalFeature -Online -FeatureName 'Recall' -ErrorAction SilentlyContinue
             if (-not $recall) { return (Result 11) }
+            $old = Too-Old $id
+            if ($old) { return $old }
             return (Registry-Rule $rule)
+        }
+        'D19' {
+            # Tabs exist only in the Store version of Notepad.
+            if ((Packages 'Microsoft.WindowsNotepad').Count -eq 0) { return (Result 11) }
         }
     }
     if ($null -ne $rule) { return (Registry-Rule $rule) }
@@ -1079,6 +1288,17 @@ function Invoke-Step([string]$id, [string]$value) {
         'A42' {
             $edge = Installed '^Microsoft Edge$' | Select-Object -First 1
             if (-not $edge) { return (Result 11) }
+            if (Edge-Hidden $edge) { return (Result 10) }
+            if ($script:action -eq 'hide') {
+                # Only on the user's own click: the app offers it when Edge could not be removed.
+                Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                Hide-Edge $edge
+                $script:cache.Clear()
+                if (Edge-Hidden (Installed '^Microsoft Edge$' | Select-Object -First 1)) {
+                    return (Result 13 (T 'Edge скрыт: ярлыков и строки в «Установленных приложениях» больше нет. Файлы остались, обновление Windows может вернуть ярлыки. Чтобы показать Edge снова, см. «Как пользоваться».' 'Edge is hidden: its shortcuts and its line in “Installed apps” are gone. The files stay, and a Windows update may bring the shortcuts back. To show Edge again, see “How to use”.'))
+                }
+                return (Blocked (T 'Не удалось убрать ярлыки Edge.' 'Could not remove the Edge shortcuts.'))
+            }
             $choices = @((Default-ProgId 'http'), (Default-ProgId 'https'))
             if (@($choices | Where-Object { -not $_ -or $_ -like 'MSEdge*' }).Count) {
                 return (Blocked (T 'Edge удаляется, только когда ссылки открывает другой браузер, а сейчас их открывает Edge.' 'Edge can be removed only when another browser opens links, and right now Edge opens them.'))
@@ -1095,7 +1315,12 @@ function Invoke-Step([string]$id, [string]$value) {
                 if ((Get-Date) -ge $deadline) { break }
                 Start-Sleep -Seconds 2
             }
-            return (Blocked ((T 'Windows не разрешила удалить Edge ({0}). Microsoft допускает его удаление не во всех странах. Edge остался и работает как раньше; его автозапуск и работу в фоне можно выключить в разделе «Автозагрузка и фон».' 'Windows did not let Edge be removed ({0}). Microsoft allows removing it only in some countries. Edge stays and works as before; you can turn off its startup and background work on the “Startup and background” page.') -f $reason))
+            # Edge's setup.exe looks at who started it and lets Windows Settings through ("Uninstall allowed: Windows caller"),
+            # so the same removal often works from Settings. With NoRemove set, Settings has no working button either.
+            if ($edge.NoRemove -eq 1) {
+                return (Blocked ((T 'Windows не разрешает удалить Edge на этом компьютере: кнопка удаления отключена и в «Параметрах» ({0}).' 'Windows does not allow removing Edge on this PC: the button in Settings is turned off too ({0}).') -f $reason))
+            }
+            return (Guide 'ms-settings:appsfeatures' ((T 'Установщик Edge не принял запрос от мастера ({0}): он удаляет браузер, когда его просят «Параметры» Windows. Найдите Microsoft Edge в списке, нажмите «⋯» → «Удалить».' 'The Edge uninstaller turned the app down ({0}): it removes the browser when Windows Settings asks. Find Microsoft Edge in the list and press “⋯” → “Uninstall”.') -f $reason))
         }
         'A39' {
             $entry = Installed '^Microsoft OneDrive$' | Select-Object -First 1
@@ -1182,43 +1407,43 @@ function Invoke-Step([string]$id, [string]$value) {
             return (Registry-Rule @(, @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Search', 'SearchboxTaskbarMode', $mode)))
         }
         'U07' {
-            $state = Pin-State
-            if (-not $state.Extra.Count -and -not $state.Missing.Count -and -not $state.Discord) { return (Result 10) }
-            if (-not $script:apply) {
-                return (Differs (T 'Закрепления' 'Pins') (T 'порядок' 'tidy') (@(
-                    if ($state.Extra.Count) { (T 'лишние: ' 'extra: ') + (($state.Extra | ForEach-Object Name) -join ', ') }
-                    if ($state.Missing.Count) { (T 'нет в «Пуске»: ' 'not in Start: ') + ($state.Missing -join ', ') }
-                    if ($state.Discord) { T 'Discord не на панели задач' 'Discord is not on the taskbar' }) -join '; '))
+            $items = Apps-Folder
+            $pins = Read-StartPins
+            $state = Pin-State $pins $items
+            if (-not $state.Extra.Count -and -not $state.Missing.Count) { return (Result 10) }
+            $problem = Pin-Problem $pins $items
+            if ($problem) { return (Blocked $problem) }
+            if (-not $script:apply) { return (Result 0 (Pin-Summary $state.Extra $state.Missing)) }
+            $after = Pin-State (Write-StartPins $state.Pins $pins) $items
+            if ($after.Extra.Count -or $after.Missing.Count) { return (Blocked ((T 'Windows не приняла новый список закреплённого. Не получилось: ' 'Windows did not take the new list of pins. Not done: ') + (Pin-Summary $after.Extra $after.Missing))) }
+            return (Result 13 (Pin-Summary $state.Extra $state.Missing))
+        }
+        'U39' {
+            # The value names the ticked programs: { "I10": "", "I01": "Google Chrome" }, the text being the chosen option.
+            $wanted = @(); $absent = @()
+            foreach ($entry in $(if ($value) { ($value | ConvertFrom-Json).PSObject.Properties })) {
+                $program = $data.Installers.($entry.Name)
+                if ($program.Options) { $program = $program.Options.($entry.Value) }
+                if (-not $program -or -not (Find-Program $program '')) { continue }
+                $pin = Program-Pin $program
+                $label = if ($pin.desktopAppLink) { [IO.Path]::GetFileNameWithoutExtension($pin.desktopAppLink) } else { (("$(if ($program.Name) { $program.Name } else { $program.Appx })" -split '\|')[0] -replace '[\^$\\]').Trim() }
+                if ($pin) { $wanted += [pscustomobject]@{ Name = $label; Pin = $pin } } else { $absent += $label }
             }
-            foreach ($item in $state.Extra) {
-                try { $verb = Verb $item '^(Открепить от меню|Открепить от начального|Unpin from Start)'; if ($verb) { $verb.DoIt() } } catch { }
+            if (-not $wanted.Count -and -not $absent.Count) { return (Result 11) }
+            $pins = Read-StartPins
+            $missing = @($wanted | Where-Object { -not (Is-Pinned $_.Pin $pins) })
+            if (-not $missing.Count) {
+                if ($absent.Count) { return (Blocked ((T 'Закрепить нечего, в меню «Пуск» нет ярлыка: ' 'Nothing to pin, no shortcut in the Start menu: ') + ($absent -join ', ') + '.')) }
+                return (Result 10)
             }
-            Start-Sleep -Milliseconds 700
-            $state = Pin-State
-            if ($state.Extra.Count) {
-                # Start often ignores the verb from an elevated process; repeat it as the signed-in user.
-                $names = '^(' + (($state.Extra | ForEach-Object { [regex]::Escape($_.Name) }) -join '|') + ')$'
-                $script = @"
-`$shell = New-Object -ComObject Shell.Application
-foreach (`$item in @(`$shell.NameSpace('shell:::{4234d49b-0245-4df3-b780-3893943456e1}').Items())) {
-    if (`$item.Name -notmatch $(Quote $names)) { continue }
-    `$verb = @(`$item.Verbs()) | Where-Object { `$_.Name.Replace('&', '') -match '^(Открепить от меню|Открепить от начального|Unpin from Start)' } | Select-Object -First 1
-    if (`$verb) { try { `$verb.DoIt() } catch { } }
-}
-"@
-                try { Invoke-AsUser $script 120 | Out-Null } catch { }
-                Start-Sleep -Milliseconds 700
-                $state = Pin-State
-            }
-            # Windows 11 refuses pin commands from other programs (access denied), and the ConfigureStartPins policy replaces
-            # the user's whole list instead of adding to it. So the rest is for the user, with exact directions.
-            $lines = @()
-            if ($state.Missing.Count) { $lines += (T 'Закрепить в «Пуске»: откройте «Пуск», начните печатать название, нажмите на приложение правой кнопкой → «Закрепить в меню "Пуск"». Приложения: ' 'Pin to Start: open Start, type the name, right-click the app → Pin to Start. Apps: ') + ($state.Missing -join ', ') + '.' }
-            if ($state.Extra.Count) { $lines += (T 'Убрать из «Пуска»: откройте «Пуск», нажмите на значок правой кнопкой → «Открепить от меню "Пуск"». Приложения: ' 'Remove from Start: open Start, right-click the icon → Unpin from Start. Apps: ') + (($state.Extra | ForEach-Object Name) -join ', ') + '.' }
-            if ($state.Discord) { $lines += (T 'Закрепить Discord на панели задач: найдите его в «Пуске» → правой кнопкой → «Закрепить на панели задач».' 'Pin Discord to the taskbar: find it in Start → right-click → Pin to taskbar.') }
-            if ($lines.Count) { $lines = @(T 'Windows не разрешает программам менять закрепления, это можно сделать только самому.' 'Windows does not let programs change pins; only you can do it.') + $lines }
-            if ($lines.Count) { return (Guide 'ms-settings:personalization-start' ($lines -join "`n")) }
-            return (Result 13)
+            $problem = Pin-Problem $pins (Apps-Folder)
+            if ($problem) { return (Blocked $problem) }
+            $names = Pin-Summary @() ($missing | ForEach-Object Name)
+            if (-not $script:apply) { return (Result 0 $names) }
+            $now = Write-StartPins (@($pins) + @($missing | ForEach-Object Pin)) $pins
+            $left = @($missing | Where-Object { -not (Is-Pinned $_.Pin $now) })
+            if ($left.Count) { return (Blocked ((T 'Windows не приняла новый список закреплённого. Не закреплены: ' 'Windows did not take the new list of pins. Not pinned: ') + (($left | ForEach-Object Name) -join ', ') + '.')) }
+            return (Result 13 $names)
         }
         'U16' {
             $current = Lockscreen-Path

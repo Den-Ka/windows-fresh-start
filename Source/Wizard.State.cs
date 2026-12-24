@@ -31,14 +31,77 @@ namespace WindowsFreshStart
 
         static bool Finished(Outcome outcome)
         {
-            return outcome.Code == Runner.Already || outcome.Code == Runner.NoTarget || outcome.Code == Runner.Verified || outcome.Code == Runner.Restart;
+            return outcome.Code == Runner.Already || outcome.Code == Runner.NoTarget || outcome.Code == Runner.Verified || outcome.Code == Runner.Restart ||
+                outcome.Code == Runner.TooOld;   // nothing to run until Windows itself is updated
         }
 
         bool Pending(Step item)
         {
             if (item.Id == "D12" || item.Id == "D13" || item.Id == "S26" || !selected[item.Id]) return false;
             Outcome outcome;
+            if (item.Id == PinStep) return (outcome = Shown(PinStep)) == null || !Finished(outcome);
             return !probes.TryGetValue(item.Id, out outcome) || !Finished(outcome);
+        }
+
+        // ── Pins in Start: a tick beside every program, carried out by one step after the installs ──
+
+        const string PinStep = "U39";
+
+        bool CanPin(Step item) { return IsInstaller(item) && item.Pin != false && selected.ContainsKey(PinStep); }
+
+        // The profile keeps only the ticks, as "I10=1;I11=0"; programs it does not name follow the catalog.
+        void ReadPins()
+        {
+            var saved = new Dictionary<string, bool>();
+            foreach (string part in (catalog.Profile.For(PinStep).Value ?? "").Split(';'))
+            {
+                var pair = part.Split('=');
+                if (pair.Length == 2) saved[pair[0]] = pair[1] == "1";
+            }
+            foreach (var item in catalog.Steps.Where(CanPin)) pins[item.Id] = saved.ContainsKey(item.Id) ? saved[item.Id] : item.Pin == true;
+            SyncPins();
+        }
+
+        string SavedPins() { return String.Join(";", pins.Select(x => x.Key + (x.Value ? "=1" : "=0"))); }
+
+        // What the handler gets: { "I10": "", "I01": "Google Chrome" }.
+        void SyncPins()
+        {
+            if (!selected.ContainsKey(PinStep)) return;
+            values[PinStep] = catalog.Json.Serialize(catalog.Steps.Where(s => pins.ContainsKey(s.Id) && pins[s.Id])
+                .ToDictionary(s => s.Id, s => s.Choices == null ? "" : values[s.Id]));
+        }
+
+        void SetPin(Step item, bool pin)
+        {
+            pins[item.Id] = pin;
+            var step = catalog.Steps.First(s => s.Id == PinStep);
+            if (pin) selected[PinStep] = true;
+            PinsChanged(step);
+        }
+
+        void PinsChanged(Step step)
+        {
+            SyncPins();
+            OptionChanged(step);
+        }
+
+        // Ticked programs this run is still going to install: they can be pinned only afterwards.
+        string[] ComingPins()
+        {
+            Outcome outcome;
+            if (running) return new string[0];
+            return catalog.Steps.Where(s => pins.ContainsKey(s.Id) && pins[s.Id] && selected[s.Id] && probes.TryGetValue(s.Id, out outcome) && !Finished(outcome))
+                .Select(s => s.Choices == null ? InstallerName(s) : values[s.Id]).ToArray();
+        }
+
+        Outcome PinPlan(Outcome outcome)
+        {
+            if (outcome.Code != Runner.Ready && outcome.Code != Runner.Already && outcome.Code != Runner.NoTarget) return outcome;
+            var coming = ComingPins();
+            if (coming.Length == 0) return outcome;
+            return new Outcome { Code = Runner.Ready, Output = ((outcome.Code == Runner.Ready ? outcome.Output + "\n" : "") +
+                L.T("Закрепить после установки: ", "Pin after installing: ") + String.Join(", ", coming) + ".").Trim() };
         }
 
         bool NeedsAttention(Step item)
@@ -54,6 +117,7 @@ namespace WindowsFreshStart
         {
             Outcome outcome, browser;
             if (!probes.TryGetValue(id, out outcome)) return null;
+            if (id == PinStep) return PinPlan(outcome);
             if (id != "A42" || outcome.Code != Runner.Blocked || !(preview || AppDefaults.EdgeIsDefault())) return outcome;
             bool ticked = selected.ContainsKey("I01") && selected["I01"];
             bool installed = probes.TryGetValue("I01", out browser) && Finished(browser);
@@ -77,16 +141,6 @@ namespace WindowsFreshStart
                 Output = L.T("Другого браузера нет, поэтому Edge удалить нельзя. Отметьте браузер в разделе «Установка программ».", "There is no other browser, so Edge cannot be removed. Tick a browser on the “Install programs” page.") };
         }
 
-        // The word beside a switch: what Windows has now, or what the ticked step will make of it.
-        string SwitchCaption(string id, bool on)
-        {
-            string state = on ? L.T("вкл.", "on") : L.T("откл.", "off");
-            string now;
-            bool known = windowsNow.TryGetValue(id, out now);
-            if (known && now == values[id]) return L.T("Сейчас ", "Now ") + state;
-            if (selected[id]) return L.T("Станет ", "Will be ") + state;
-            return on ? L.T("Вкл.", "On") : L.T("Откл.", "Off");
-        }
 
         static string Plural(int count, string one, string few, string many)
         {
@@ -156,17 +210,42 @@ namespace WindowsFreshStart
             return String.IsNullOrEmpty(detail) ? main : main + "\n\n" + detail.Trim();
         }
 
+        // The "Pin" ticks go away where Windows is too old to pin.
+        void ShowPinTicks()
+        {
+            Outcome outcome;
+            bool tooOld = probes.TryGetValue(PinStep, out outcome) && outcome.Code == Runner.TooOld;
+            foreach (var tick in pinTicks) tick.Visibility = tooOld ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        // Without the list of all apps only the pins are left in Start, so the other lists go off with it. Each stays a switch of its own.
+        static readonly string[] StartLists = { "U10", "U11", "U40" };
+
+        void HideStartLists()
+        {
+            foreach (string id in StartLists)
+            {
+                ToggleSwitch toggle;
+                Outcome outcome;
+                if (!toggles.TryGetValue(id, out toggle)) continue;
+                if (toggle.On) toggle.On = false;   // ticks the step as well
+                else if (!selected[id] && !(probes.TryGetValue(id, out outcome) && Finished(outcome))) rows[id].Check.Checked = true;
+            }
+        }
+
         void RefreshRow(string id)
         {
+            if (id == PinStep) ShowPinTicks();
             if (id == "I01") RefreshRow("A42");   // what the Edge row promises depends on the browser choice
             Row row;
             if (!rows.TryGetValue(id, out row)) return;
+            if (row.Installer) RefreshRow(PinStep);
             if (row.Check.Checked != selected[id]) row.Check.Checked = selected[id];
             ToggleSwitch toggle;
             if (toggles.TryGetValue(id, out toggle))
             {
                 toggle.Tag = selected[id] ? "armed" : null;   // blue only when it will be applied
-                toggle.Content = SwitchCaption(id, toggle.On);
+
             }
             ActionButton doneButton;
             if (doneButtons.TryGetValue(id, out doneButton)) doneButton.Text = IsDone(row.Step) ? L.T("Снять отметку", "Remove mark") : L.T("Уже сделано", "Already done");
@@ -195,10 +274,11 @@ namespace WindowsFreshStart
                     case Runner.Ready:
                         // Will change on «Применить»: says what, no tooltip needed.
                         if (selected[id]) { kind = ChipKind.Pending; text = row.Installer ? L.T("Будет установлено", "Will be installed") : row.Step.Stage == Catalog.RemoveStage ? L.T("Будет удалено", "Will be removed") : L.T("Будет изменено", "Will change"); }
-                        if (plan) tip = reason;
+                        if (plan || (selected[id] && (id == PinStep || id == "U07"))) tip = reason;   // names what will change
                         break;
                     case Runner.Already:
-                        kind = ChipKind.Done; text = row.Installer ? L.T("Установлено", "Installed") : IsDone(row.Step) ? L.T("Сделано вручную", "Done by hand") : L.T("Настроено", "Set"); break;
+                        kind = ChipKind.Done; text = row.Installer ? L.T("Установлено", "Installed") : IsDone(row.Step) ? L.T("Сделано вручную", "Done by hand") :
+                            id == "A42" ? L.T("Скрыт", "Hidden") : L.T("Настроено", "Set"); break;
                     case Runner.Verified:
                         kind = ChipKind.Done; text = L.T("Готово", "Done"); break;
                     case Runner.NoTarget:
@@ -213,6 +293,8 @@ namespace WindowsFreshStart
                         kind = ChipKind.Blocked; text = L.T("Недоступно", "Unavailable");
                         tip = String.IsNullOrEmpty(reason) ? L.T("Windows не разрешает это изменение на этом компьютере.", "Windows does not allow this change on this computer.") : reason;
                         break;
+                    case Runner.TooOld:
+                        kind = ChipKind.Blocked; text = L.T("Нужно обновление", "Update needed"); tip = reason; break;
                     case Runner.Restart:
                         kind = ChipKind.Restart; text = L.T("Перезагрузка", "Restart");
                         tip = L.T("Изменение сделано и заработает после перезагрузки.", "Changed; takes effect after a restart."); break;
@@ -246,6 +328,7 @@ namespace WindowsFreshStart
                     preference.Always = preference.Always && selected[item.Id];
                     if (item.Input != null || item.Choices != null || item.Id == "S20" || item.Id == "D07" || item.Id == "D08" || item.Id == "D21" || item.Id == "U16")
                         preference.Value = values[item.Id];
+                    if (item.Id == PinStep) preference.Value = SavedPins();
                 }
                 catalog.Save();
                 profileDirty = false;
@@ -301,6 +384,7 @@ namespace WindowsFreshStart
                 case Runner.Manual: return L.T("только вручную", "by hand only");
                 case Runner.Verified: return L.T("выполнено", "done");
                 case Runner.Blocked: return L.T("недоступно", "unavailable");
+                case Runner.TooOld: return L.T("нужно обновление Windows", "needs a newer Windows");
                 case Runner.Restart: return L.T("нужна перезагрузка", "restart needed");
                 default: return L.T("ошибка, код ", "error, code ") + code;
             }

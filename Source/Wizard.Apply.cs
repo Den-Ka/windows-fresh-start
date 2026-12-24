@@ -26,7 +26,7 @@ namespace WindowsFreshStart
         static int Phase(Step item)
         {
             if (item.Id == "D16") return 0;
-            if (item.Id == "U07" || item.Id == "S22" || item.Id == "S04") return 8;
+            if (item.Id == "U07" || item.Id == PinStep || item.Id == "S22" || item.Id == "S04") return 8;
             if (item.Id == "A42") return 9; // last: it may wait for the user to pick the new browser
             switch (item.Stage)
             {
@@ -175,6 +175,31 @@ namespace WindowsFreshStart
             return null;
         }
 
+        // Edge's own uninstaller turned the app down: the user removes it in Settings, hides it, or leaves it.
+        async Task<Outcome> EdgeByHand(Step item, Outcome refused)
+        {
+            string before = status.Text;
+            status.Text = L.T("Ждём, что вы решите с Edge…", "Waiting for your decision about Edge…");
+            Write("A42", refused.Message);
+            string answer = AskEdge();
+            status.Text = before;
+            bool removable;
+            if (!AppDefaults.EdgeInstalled(out removable))
+            {
+                Write("A42", L.T("Edge удалён через «Параметры»", "Edge was removed in Settings"));
+                return new Outcome { Code = Runner.Verified };
+            }
+            if (answer != "hide") { Write("A42", L.T("Edge оставлен", "Edge was left in place")); return refused; }
+            return await HideEdge(item);
+        }
+
+        async Task<Outcome> HideEdge(Step item)
+        {
+            var hidden = await Run(item, "hide");
+            Write("A42", L.T("Скрытие: ", "Hiding: ") + CodeName(hidden.Code), hidden.Message);
+            return hidden;
+        }
+
         // The step ran, but the check after it still sees the old state: say what was expected and what was read.
         // A restart or a second run is suggested only where it can help: installers and removals may finish later.
         string Unconfirmed(Step item, Outcome verify)
@@ -218,6 +243,11 @@ namespace WindowsFreshStart
                     // Automatic sign-in needs the account password: the app asks for it itself instead of sending the user to netplwiz.
                     if (item.Id == "D20" && outcome.Code == Runner.Manual && !preview && PromptAutoSignIn()) outcome = new Outcome { Code = Runner.Ready };
                     Write(item.Id, L.T("Выполнение: ", "Run: ") + CodeName(outcome.Code), outcome.Message);
+                    if (item.Id == "A42" && (outcome.Code == Runner.Manual || outcome.Code == Runner.Blocked))
+                    {
+                        outcome = await EdgeByHand(item, outcome);
+                        result.CanHide = outcome.Code != Runner.Verified;
+                    }
                     final = outcome;
                     if (outcome.Code == Runner.Ready)
                     {
@@ -255,6 +285,7 @@ namespace WindowsFreshStart
                         result.Target = final.Target;
                         break;
                     case Runner.Blocked:
+                    case Runner.TooOld:
                         result.Kind = ResultKind.Blocked;
                         result.Text = final.Message;
                         break;

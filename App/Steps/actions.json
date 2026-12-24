@@ -1,4 +1,22 @@
 {
+  "Requires": {
+    "U01": { "Build": "22000.0", "Name": "Windows 11" },
+    "U05": { "Build": "22000.0", "Name": "Windows 11" },
+    "U11": { "Build": "22000.0", "Name": "Windows 11" },
+    "U40": { "Build": "22000.0", "Name": "Windows 11" },
+    "U30": { "Build": "22000.0", "Name": "Windows 11" },
+    "U31": { "Build": "22000.0", "Name": "Windows 11" },
+    "U32": { "Build": "22000.0", "Name": "Windows 11" },
+    "U33": { "Build": "22000.0", "Name": "Windows 11" },
+    "U34": { "Build": "22000.0", "Name": "Windows 11" },
+    "U35": { "Build": "22000.0", "Name": "Windows 11" },
+    "U36": { "Build": "22000.0", "Name": "Windows 11" },
+    "U37": { "Build": "22000.0", "Name": "Windows 11" },
+    "U38": { "Build": "22000.0", "Name": "Windows 11" },
+    "U07": { "Build": "26100.4770", "Name": "Windows 11 24H2 (KB5062660)" },
+    "U39": { "Build": "26100.4770", "Name": "Windows 11 24H2 (KB5062660)" },
+    "P16": { "Build": "26100.3915", "Name": "Windows 11 24H2 (KB5055627)" }
+  },
   "Registry": {
     "E01": { "Этот компьютер": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", 1]], "Главная": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "LaunchTo", 2]] },
     "E02": { "Показывать": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideFileExt", 0]], "Скрывать": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideFileExt", 1]] },
@@ -41,14 +59,17 @@
       "Вкл": [
         ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_IrisRecommendations", 1, 1],
         ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackDocs", 1, 1],
-        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_AccountNotifications", 1, 1]
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_AccountNotifications", 1, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_RecoPersonalizedSites", 1, 1]
       ],
       "Откл": [
         ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_IrisRecommendations", 0, 1],
         ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_TrackDocs", 0, 1],
-        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_AccountNotifications", 0, 1]
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_AccountNotifications", 0, 1],
+        ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "Start_RecoPersonalizedSites", 0, 1]
       ]
     },
+    "U40": { "Вкл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowFrequentList", 1]], "Откл": [["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Start", "ShowFrequentList", 0]] },
     "U21": {
       "Вкл": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", null], ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BingSearchEnabled", 1, 1]],
       "Откл": [["HKCU:\\Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", 1], ["HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BingSearchEnabled", 0, 1]]
@@ -172,6 +193,7 @@
     "I07": { "Name": "^Microsoft Visual Studio Code", "Url": "https://code.visualstudio.com/Download", "Package": "Microsoft.VisualStudioCode" },
     "I08": {
       "Name": "^Git version|^Git$",
+      "StartName": "^Git Bash$",
       "Url": "https://git-scm.com/install/windows",
       "Package": "Git.Git",
       "Override": "/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /COMPONENTS=gitlfs,assoc_sh"
@@ -240,7 +262,7 @@
   },
   "Pins": {
     "Keep": "^(Paint|Блокнот|Notepad|Калькулятор|Calculator|Часы|Clock|Настройки|Параметры|Settings|Claude)$",
-    "Want": ["Paint", "Блокнот|Notepad", "Калькулятор|Calculator", "Часы|Clock", "Настройки|Параметры|Settings", "Unity Hub", "JetBrains Rider.*|Rider", "Steam", "Epic Games Launcher", "Battle\\.net", "Codex", "Claude"]
+    "Want": ["Paint", "Блокнот|Notepad", "Калькулятор|Calculator", "Часы|Clock", "Настройки|Параметры|Settings", "Claude"]
   },
   "GpuApps": "^(Steam|Epic Games Launcher|Battle\\.net|GOG GALAXY|Unity Hub|JetBrains Rider|OBS Studio)",
   "Guides": {

@@ -3,13 +3,25 @@ WINDOWS FRESH START — set up Windows 10/11 after a clean install
 GETTING STARTED
 1. Extract the whole archive to any folder. The app does not start from inside the archive.
 2. Run "Windows Fresh Start.exe" and allow it to run as administrator. If Windows shows a blue "Windows protected your PC" window, press "More info" → "Run anyway": the app is not signed with a certificate.
-3. There are seven pages on the left. You can switch the app language (English or Russian) in the list above them. The tick on the left decides whether a step is changed; the switch or list on the right decides what it becomes. At first they show how Windows is set up right now. The words next to a switch say which one it is: "Now on" is how Windows is set up, "Will be on" is what "Apply" will do. Without a tick nothing changes.
+3. There are seven pages on the left. You can switch the app language (English or Russian) in the list above them. The tick on the left decides whether a step is changed; the switch or list on the right decides what it becomes. At first they show how Windows is set up right now. Without a tick nothing changes.
 4. Press "Apply". At the end you get a summary: anything Windows allows only by hand is listed there, with "Open" buttons.
 
 The labels on the right show the state: "Set" and "Installed" mean it is already like that, "Will change" means it changes after "Apply". Hover over the other labels to see an explanation.
 "Already done" (Notepad tabs): Windows does not tell whether this is set up, so once you have done it, press the button and the step stops reminding you. The mark counts only for this Windows installation.
 It is a good idea to tick "Create a restore point" (first page) before making changes.
 "Save choices" remembers your ticks in Profile\force-profile.json for the next run. Keep the whole folder (for example on a USB stick or in the cloud): after your next Windows install, run it again and everything is already chosen.
+
+PINS IN START
+Tick "Pin" next to a program on "Install programs", and "Apply" pins it to Start, even if it is already installed. This needs Windows 11 24H2 with the update KB5062660, or newer. The previous list of pins is saved in Profile\Start pins. If Start has folders that Windows does not export, the app leaves the pins alone.
+
+IF WINDOWS DOES NOT LET EDGE BE REMOVED
+The app opens Settings: find Microsoft Edge there and press "Uninstall". The app notices it and goes on by itself. Or press "Hide" in the app's window: the Edge shortcuts and its line in "Installed apps" go away, the files stay. A Windows update may bring the shortcuts back; just apply the step again. To show Edge again:
+1. Copy Profile\Edge\Microsoft Edge.lnk to C:\ProgramData\Microsoft\Windows\Start Menu\Programs.
+2. In Registry Editor open HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Microsoft Edge and delete the value SystemComponent.
+
+UPDATES
+On start the app looks for a newer version on GitHub and offers to install it. Press "Update": it downloads the new version into this same folder and opens again. Your choices, logs, pictures and the programs you added stay. If you press "Later", the button stays at the bottom left. The replaced files are in Profile\Previous version.
+"Update needed" on a step means that this Windows is too old for it; hover over the label to see which version it needs.
 
 LOCK SCREEN PICTURES
 Put your own pictures (.jpg, .png, .bmp) into the "Lock Backgrounds" folder. They appear on "Look and habits" → "Lock screen picture". The file name becomes the caption.
@@ -24,6 +36,7 @@ Programs are installed with WinGet. To add one:
 3. In Steps\actions.json, in the "Installers" section, add a line with the same Id:
    "I40": { "Name": "^Name as in Installed apps", "Url": "program website", "Package": "WinGet.Package.ID" },
    Optional: "StartName": "^Name as in Start" - add it if the program is called differently in the Start menu ("Telegram Desktop" is just "Telegram" there). The app never offers to unpin programs from this section; usually it recognises them by their folder, and StartName helps when it cannot.
+   Optional, in windows.steps.json: "Pin": true ticks "Pin" for this program from the start, "Pin": false removes that tick (for programs without a Start menu shortcut).
 4. Put the logo (square PNG) into Assets\Apps with the name from Icon.
 
 ADDING A CHOICE TO A LIST (browser, archiver)

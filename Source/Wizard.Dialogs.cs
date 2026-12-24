@@ -152,6 +152,52 @@ namespace WindowsFreshStart
             return dialog;
         }
 
+        // Closes by itself once Edge is gone. Returns "hide", "skip" or null.
+        string AskEdge()
+        {
+            bool removable;
+            AppDefaults.EdgeInstalled(out removable);
+            const string settings = "ms-settings:appsfeatures";
+            var dialog = BuildEdgeWait(removable, () => Open(settings));
+            var deadline = DateTime.UtcNow.AddMinutes(10);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (s, e) => { bool any; if (!AppDefaults.EdgeInstalled(out any) || DateTime.UtcNow > deadline) dialog.Close(); };
+            dialog.ContentRendered += (s, e) => { if (removable) Open(settings); timer.Start(); };
+            dialog.ShowDialog();
+            timer.Stop();
+            return dialog.Result;
+        }
+
+        Dialog BuildEdgeWait(bool removable, Action open)
+        {
+            var dialog = new Dialog(this, "Microsoft Edge", 500, removable ? 340 : 240) { Topmost = true };
+            Grid layout;
+            string hide = L.T("«Скрыть» уберёт ярлыки Edge и его строку из списка приложений, но файлы останутся.", "“Hide” removes the Edge shortcuts and its line in the list of apps, but the files stay.");
+            var bar = DialogLayout(dialog, removable ? L.T("Удалите Edge в «Параметрах»", "Remove Edge in Settings") : L.T("Windows не даёт удалить Edge", "Windows does not let Edge be removed"),
+                (removable ? L.T("Установщик Edge не принял запрос от мастера: он удаляет браузер, когда его просят сами «Параметры» Windows. Поэтому эту кнопку нажимаете вы.\n\n1. В открывшемся списке найдите Microsoft Edge и нажмите «⋯» → «Удалить».\n2. Подтвердите удаление. Мастер заметит это и продолжит сам.\n\nЕсли кнопка не работает или Edge нужно только убрать с глаз: ",
+                    "The Edge uninstaller turned the app down: it removes the browser when Windows Settings itself asks. So this button is yours to press.\n\n1. In the list that opened, find Microsoft Edge and press “⋯” → “Uninstall”.\n2. Confirm. The app notices it and goes on by itself.\n\nIf the button does not work, or you only want Edge out of sight: ") :
+                    L.T("На этом компьютере кнопка удаления Edge отключена и в «Параметрах». Его можно только скрыть.\n\n", "On this PC the button that removes Edge is turned off in Settings too. It can only be hidden.\n\n")) + hide, out layout);
+            var skip = dialog.Button(L.T("Оставить Edge", "Keep Edge"), "skip", false);
+            skip.IsCancel = true;
+            var conceal = dialog.Button(L.T("Скрыть", "Hide"), "hide", false);
+            conceal.Margin = new Thickness(0, 0, 8, 0);
+            skip.MinHeight = conceal.MinHeight = 36;
+            skip.Margin = new Thickness(0, 0, removable ? 8 : 0, 0);
+            if (removable)
+            {
+                var settings = new ActionButton { Text = L.T("↗ Открыть «Параметры»", "↗ Open Settings"), MinHeight = 36 };
+                settings.Click += (s, e) => open();
+                AddButton(bar, settings);
+            }
+            AddButton(bar, skip);
+            AddButton(bar, conceal);
+            // In the corner, so that it does not cover the Settings window.
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = SystemParameters.WorkArea.Right - 500 - 40;
+            dialog.Top = SystemParameters.WorkArea.Bottom - 340 - 70;
+            return dialog;
+        }
+
         bool Confirm(List<Step> queue)
         {
             var dialog = BuildConfirm(queue);
@@ -319,6 +365,26 @@ namespace WindowsFreshStart
                             mark.IsEnabled = false;
                         };
                         buttons.Children.Add(mark);
+                    }
+                    if (entry.CanHide)
+                    {
+                        var refused = entry;
+                        var hide = new ActionButton { Text = L.T("Скрыть", "Hide"), Margin = new Thickness(8, 0, 0, 0) };
+                        Ui.Tip(hide, L.T("Убрать ярлыки Edge и его строку из списка приложений. Файлы останутся.", "Remove the Edge shortcuts and its line in the list of apps. The files stay."));
+                        hide.Click += async (s, e) => {
+                            hide.IsEnabled = false;
+                            var outcome = await HideEdge(refused.Step);
+                            if (outcome.Code != Runner.Verified) { hide.IsEnabled = true; Message(L.T("Скрыть не удалось", "Could not hide it"), outcome.Message); return; }
+                            refused.Kind = ResultKind.Applied;
+                            refused.Text = outcome.Output;
+                            refused.CanHide = false;
+                            hide.Text = L.T("✓ Скрыт", "✓ Hidden");
+                            unresolved.Remove(refused.Step.Id);
+                            probes[refused.Step.Id] = new Outcome { Code = Runner.Already };
+                            RefreshRow(refused.Step.Id);
+                            UpdateFooter();
+                        };
+                        buttons.Children.Add(hide);
                     }
                     if (buttons.Children.Count != 0) row.Put(buttons, 1);
                     card.Add(row);

@@ -28,6 +28,7 @@ namespace WindowsFreshStart
         internal string Text;
         internal string Target;
         internal Step Step;      // set for a step the user can mark as done
+        internal bool CanHide;   // Edge that could not be removed: the summary offers to hide it
     }
 
     // A themed dialog window. Result holds the word of the button that closed it (null when closed otherwise).
@@ -48,7 +49,7 @@ namespace WindowsFreshStart
         }; } }
         // Steps that change Explorer or the taskbar; Explorer is restarted once at the end so they show up at once.
         static readonly HashSet<string> ExplorerSteps = new HashSet<string> {
-            "E01", "E02", "E03", "E04", "E05", "E06", "E07", "E10", "E12", "E14", "U01", "U03", "U04", "U05", "U06", "U09", "U10", "U11", "U12", "U20", "U21", "U22", "E15"
+            "E01", "E02", "E03", "E04", "E05", "E06", "E07", "E10", "E12", "E14", "U01", "U03", "U04", "U05", "U06", "U09", "U10", "U11", "U40", "U12", "U20", "U21", "U22", "E15"
         };
         static readonly HashSet<string> SlowChecks = new HashSet<string> { "F01", "F02", "F03", "F04", "F09", "P16", "D16" };
 
@@ -93,6 +94,8 @@ namespace WindowsFreshStart
         readonly Dictionary<string, ToggleSwitch> toggles = new Dictionary<string, ToggleSwitch>();
         readonly Dictionary<string, ActionButton> doneButtons = new Dictionary<string, ActionButton>();
         readonly Dictionary<string, string> windowsNow = new Dictionary<string, string>();   // the option Windows has now, where the checks could tell
+        readonly Dictionary<string, bool> pins = new Dictionary<string, bool>();   // programs to pin to Start, by the ID of their install step
+        readonly List<CheckMark> pinTicks = new List<CheckMark>();
         readonly DoneMarks marks;
         readonly List<FrameworkElement> settingControls = new List<FrameworkElement>();   // locked while Windows is being checked
         readonly HashSet<string> fromWindows = new HashSet<string>();   // options with no saved value: shown as Windows has them now
@@ -147,7 +150,7 @@ namespace WindowsFreshStart
             var area = SystemParameters.WorkArea;
             Width = Math.Min(1196, area.Width - 40);
             Height = Math.Min(820, area.Height - 40);
-            MinWidth = Math.Min(956, area.Width);
+            MinWidth = Math.Min(1080, area.Width);
             MinHeight = Math.Min(640, area.Height);
 
             foreach (var item in catalog.Steps)
@@ -177,12 +180,13 @@ namespace WindowsFreshStart
                 if (item.Fields != null && item.Fields.Count > 0) values[item.Id] = FieldValues(item, preference);
             }
 
+            ReadPins();
             if (!preview) OpenLog();
             WireLayout();
             TitleBar.Extend(this, root);
             BuildLayout();
             ShowStage(1);
-            if (!preview && !halted) ContentRendered += async (s, e) => await CheckAll(catalog.Steps);
+            if (!preview && !halted) ContentRendered += async (s, e) => { LookForUpdate(); await CheckAll(catalog.Steps); };
             Closing += ClosingWizard;
             Closed += (s, e) => { closed = true; if (log != null) log.Dispose(); };
             SourceInitialized += (s, e) => {

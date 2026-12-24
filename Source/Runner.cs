@@ -38,7 +38,7 @@ namespace WindowsFreshStart
 
     static class Runner
     {
-        internal const int Ready = 0, Already = 10, NoTarget = 11, Manual = 12, Verified = 13, Blocked = 14, Restart = 20;
+        internal const int Ready = 0, Already = 10, NoTarget = 11, Manual = 12, Verified = 13, Blocked = 14, TooOld = 15, Restart = 20;
 
         internal static string Clean(string data)
         {

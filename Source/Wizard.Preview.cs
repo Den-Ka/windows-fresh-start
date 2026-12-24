@@ -104,18 +104,18 @@ namespace WindowsFreshStart
             }
         }
 
-        // A switch says what Windows has now or what it will become, and a step marked as done stops asking.
+        // A switch starts as Windows has it, moving it ticks the step, and a step marked as done stops asking.
         string RowProblem()
         {
             if (!selected.ContainsKey("U30") || !selected.ContainsKey("D19")) return null;
             ShowStage(Catalog.StartStage);
             var toggle = toggles["U30"];
             Accept("U30", new Outcome { Code = Runner.Already }, OptionVersion("U30"));
-            string off = L.T("Сейчас откл.", "Now off"), on = L.T("Станет вкл.", "Will be on");
+
             Detected(catalog.Steps.First(s => s.Id == "U30"), "Откл", OptionVersion("U30"));
-            if (selected["U30"] || toggle.On || (string)toggle.Content != off || rows["U30"].Chip.Kind != ChipKind.Done) return "Switch: state of Windows";
+            if (selected["U30"] || toggle.On || rows["U30"].Chip.Kind != ChipKind.Done) return "Switch: state of Windows";
             toggle.On = true;
-            if (!selected["U30"] || (string)toggle.Content != on) return "Switch: change";
+            if (!selected["U30"]) return "Switch: change";
             rows["U30"].Check.Checked = false;
             Detected(catalog.Steps.First(s => s.Id == "U30"), "Откл", OptionVersion("U30"));
             ShowStage(2);
@@ -127,6 +127,92 @@ namespace WindowsFreshStart
             probes["D19"] = manual;
             RefreshRow("D19");
             return rows["D19"].Chip.Kind == ChipKind.Manual && Pending(step) ? null : "Done mark: removed";
+        }
+
+        // A ticked program that is about to be installed makes the pin step wait for it; without the install nothing is left to do.
+        string PinProblem()
+        {
+            if (!selected.ContainsKey(PinStep) || !pins.ContainsKey("I10") || !pins.ContainsKey("I01")) return null;
+            var step = catalog.Steps.First(s => s.Id == PinStep);
+            bool steam = selected["I10"], browser = pins["I01"];
+            Outcome before;
+            probes.TryGetValue("I10", out before);
+            try
+            {
+                ShowStage(Catalog.InstallStage);
+                ShowStage(Catalog.StartStage);
+                probes["I10"] = new Outcome { Code = Runner.Ready };
+                rows["I10"].Check.Checked = true;
+                SetPin(rows["I10"].Step, true);
+                probes[PinStep] = new Outcome { Code = Runner.NoTarget };
+                RefreshRow("I10");
+                if (!Pending(step) || rows[PinStep].Chip.Kind != ChipKind.Pending || !(Ui.TipOf(rows[PinStep].Chip) ?? "").Contains("Steam")) return "Pins: after an install";
+                rows["I10"].Check.Checked = false;
+                if (Pending(step) || rows[PinStep].Chip.Kind != ChipKind.Skip) return "Pins: nothing to do";
+                SetPin(rows["I01"].Step, true);
+                if (!values[PinStep].Contains("\"I01\":\"" + values["I01"] + "\"") || !SavedPins().Contains("I01=1")) return "Pins: value";
+                SetPin(rows["I01"].Step, false);
+                return values[PinStep].Contains("I01") || !SavedPins().Contains("I01=0") || pins.ContainsKey("I23") ? "Pins: unticked" : null;
+            }
+            finally
+            {
+                rows["I10"].Check.Checked = steam;
+                pins["I01"] = browser;
+                SyncPins();
+                if (before == null) probes.Remove("I10"); else probes["I10"] = before;
+                probes[PinStep] = new Outcome { Code = Runner.NoTarget };
+                RefreshRows();
+            }
+        }
+
+        // Turning the list of all apps off takes the other lists of Start with it; a Windows too old to pin has no "Pin" ticks.
+        string StartListsProblem()
+        {
+            if (!toggles.ContainsKey("U22") || StartLists.Any(id => !toggles.ContainsKey(id))) return "Start lists: missing";
+            var before = StartLists.Concat(new[] { "U22" }).ToDictionary(id => id, id => new KeyValuePair<bool, string>(selected[id], values[id]));
+            Outcome pin;
+            probes.TryGetValue(PinStep, out pin);
+            try
+            {
+                foreach (string id in before.Keys)
+                {
+                    var step = rows[id].Step;
+                    ShowOption(step, step.Choices[0]);
+                    rows[id].Check.Checked = false;
+                }
+                toggles["U22"].On = false;
+                if (before.Keys.Any(id => !selected[id] || values[id] != rows[id].Step.Choices[1])) return "Start lists: not turned off together";
+                toggles["U22"].On = true;
+                if (StartLists.Any(id => values[id] != rows[id].Step.Choices[1])) return "Start lists: turned back on";
+                probes[PinStep] = new Outcome { Code = Runner.TooOld, Output = "24H2" };
+                RefreshRow(PinStep);
+                if (pinTicks.Count == 0 || pinTicks.Any(t => t.Visibility == Visibility.Visible) || Pending(rows[PinStep].Step) || Ui.TipOf(rows[PinStep].Chip) != "24H2") return "Old Windows: pins";
+                probes.Remove(PinStep);
+                RefreshRow(PinStep);
+                return pinTicks.Any(t => t.Visibility != Visibility.Visible) ? "Pins: ticks gone" : null;
+            }
+            finally
+            {
+                foreach (var pair in before)
+                {
+                    ShowOption(rows[pair.Key].Step, pair.Value.Value);
+                    rows[pair.Key].Check.Checked = pair.Value.Key;
+                }
+                if (pin != null) probes[PinStep] = pin;
+                RefreshRows();
+            }
+        }
+
+        void SnapshotDialog(Dialog dialog, string review, string name)
+        {
+            dialog.ShowActivated = false;
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = dialog.Top = -30000;
+            dialog.Show();
+            dialog.UpdateLayout();
+            Ui.DoEvents();
+            Snapshot(dialog.Root, review, name);
+            dialog.Close();
         }
 
         internal bool InspectPreview()
@@ -167,7 +253,7 @@ namespace WindowsFreshStart
             else if (!MarksTest()) passed = Issue(review, "Done marks");
             else
             {
-                string problem = EdgeRowProblem() ?? RowProblem();
+                string problem = EdgeRowProblem() ?? RowProblem() ?? PinProblem() ?? StartListsProblem();
                 if (problem != null) passed = Issue(review, problem);
             }
             if (passed && selected.ContainsKey("A42")) selected["A42"] = true;
@@ -194,7 +280,7 @@ namespace WindowsFreshStart
                         Snapshot(root, review, "freshstart-gallery");
                         viewport.ScrollToVerticalOffset(0);
                     }
-                    foreach (string id in new[] { "U30", "D19" })
+                    foreach (string id in new[] { "U30", "D19", PinStep })
                         if (rows.ContainsKey(id) && rows[id].Step.Stage == number)
                         {
                             rows[id].Panel.BringIntoView(new Rect(0, 0, 10, 400));
@@ -266,13 +352,24 @@ namespace WindowsFreshStart
                 Ui.DoEvents();
                 Snapshot(wait.Root, review, "freshstart-browser");
                 wait.Close();
+                SnapshotDialog(BuildEdgeWait(true, () => { }), review, "freshstart-edge");
+                SnapshotDialog(BuildEdgeWait(false, () => { }), review, "freshstart-edge-hide");
+                update = new Release { Version = "9.9.0-beta.10", Page = Updater.ReleasesPage };
+                SnapshotDialog(BuildUpdateOffer(update), review, "freshstart-update");
+                ShowVersion();
+                ShowStage(Catalog.StartStage);
+                probes[PinStep] = probes["U07"] = new Outcome { Code = Runner.TooOld, Output = "24H2" };
+                RefreshRows();
+                UpdateLayout();
+                Ui.DoEvents();
+                Snapshot(root, review, "freshstart-new");
             }
             if (passed && review != null)
             {
                 results.Add(new RunResult { Title = L.T("Сделать Google Chrome приложением по умолчанию", "Make Google Chrome your default app"), Kind = ResultKind.Manual, Target = "ms-settings:defaultapps",
                     Text = L.T("Windows разрешает менять приложения по умолчанию только вручную. Нажмите «Открыть» и выберите «Установить по умолчанию».", "Windows lets you change default apps only by hand. Press “Open” and choose “Set default”.") });
                 results.Add(new RunResult { Title = L.T("Открывать Блокнот без старых вкладок", "Open Notepad without old tabs"), Kind = ResultKind.Manual, Target = "notepad.exe", Step = catalog.Steps.FirstOrDefault(s => s.Id == "D19"), Text = L.T("В Блокноте → Параметры → «Начать новый сеанс».", "In Notepad → Settings → “Start new session”.") });
-                results.Add(new RunResult { Title = L.T("Удалить Microsoft Edge", "Remove Microsoft Edge"), Kind = ResultKind.Blocked, Text = L.T("Сначала назначьте другой браузер по умолчанию.", "Set another default browser first.") });
+                results.Add(new RunResult { Title = L.T("Удалить Microsoft Edge", "Remove Microsoft Edge"), Kind = ResultKind.Blocked, CanHide = true, Text = L.T("Сначала назначьте другой браузер по умолчанию.", "Set another default browser first.") });
                 foreach (var item in catalog.Steps.Take(8)) results.Add(new RunResult { Title = item.Title, Kind = ResultKind.Applied });
                 restartRequired = true;
                 var summary = BuildSummary();

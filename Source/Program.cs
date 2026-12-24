@@ -54,6 +54,8 @@ namespace WindowsFreshStart
                 foreach (var error in test.Errors) Console.Error.WriteLine(error);
                 var untranslated = test.Untranslated().ToArray();
                 foreach (var gap in untranslated) Console.Error.WriteLine("Untranslated: " + gap);
+                string updates = Updater.SelfTest();
+                if (updates != null) { Console.Error.WriteLine(updates); return 1; }
                 return test.Errors.Count == 0 && untranslated.Length == 0 && test.Steps.Count > 0 && WizardProfile.SelfTest() ? 0 : 1;
             }
             if (args.Contains("--preview-smoke"))

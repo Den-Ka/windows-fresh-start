@@ -81,6 +81,26 @@ namespace WindowsFreshStart
             return false;
         }
 
+        // Edge as "Installed apps" lists it. removable: Settings has a working "Uninstall" button for it.
+        internal static bool EdgeInstalled(out bool removable)
+        {
+            removable = true;
+            foreach (string path in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                foreach (var hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
+                    using (var list = hive.OpenSubKey(path))
+                    {
+                        if (list == null) continue;
+                        foreach (string name in list.GetSubKeyNames())
+                            using (var entry = list.OpenSubKey(name))
+                            {
+                                if (entry == null || entry.GetValue("DisplayName") as string != "Microsoft Edge") continue;
+                                removable = !Equals(entry.GetValue("NoRemove"), 1);
+                                return true;
+                            }
+                    }
+            return false;
+        }
+
         // Any installed browser other than Edge and Internet Explorer that can take over web links.
         internal static AppDefaults AnyBrowser()
         {

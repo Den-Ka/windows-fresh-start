@@ -32,6 +32,7 @@ namespace WindowsFreshStart
         public string[] Choices { get; set; }
         public bool Toggle { get; set; }                              // two Choices shown as an on/off switch: the first one is "on"
         public bool ManualDone { get; set; }                          // done by hand and not readable: the user can mark it as done
+        public bool? Pin { get; set; }                                // programs: "Pin to Start" ticked from the start; false = no such tick (nothing in Start)
         public string Icon { get; set; }                              // logo in Assets\Apps, without extension
         public Dictionary<string, string> ChoiceIcons { get; set; }   // logo per dropdown option
         public List<StepField> Fields { get; set; }                   // extra text fields under the row; the value goes to the handler as a JSON object

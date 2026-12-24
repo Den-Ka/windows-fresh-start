@@ -246,6 +246,8 @@ namespace WindowsFreshStart
         {
             Changed();
             RecheckOption(item);
+            bool pin;
+            if (item.Choices != null && pins.TryGetValue(item.Id, out pin) && pin) PinsChanged(catalog.Steps.First(s => s.Id == PinStep));   // another program is chosen in the list
         }
 
         async void RecheckOption(Step item)

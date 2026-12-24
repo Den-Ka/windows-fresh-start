@@ -53,6 +53,8 @@ namespace WindowsFreshStart
             Title = "Windows Fresh Start" + (preview ? L.T(" — просмотр", " — preview") : "");
             save.Text = L.T("Сохранить выбор", "Save choices");
             report.Text = L.T("Итоги", "Summary");
+            Application.Current.Resources["ToggleOn"] = L.T("Вкл.", "On");
+            Application.Current.Resources["ToggleOff"] = L.T("Откл.", "Off");
             root.Background = WindowsTheme.Background;
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(276) });
             root.ColumnDefinitions.Add(new ColumnDefinition());
@@ -113,6 +115,8 @@ namespace WindowsFreshStart
             var footNote = new StackPanel();
             footNote.Children.Add(sidebarNote);
             footNote.Children.Add(sidebarProgress);
+            footNote.Children.Add(versionPanel);
+            ShowVersion();
             Place(footNote, 4, 0);
             sidebarInner.Children.Add(footNote);
 
@@ -168,7 +172,7 @@ namespace WindowsFreshStart
             catalog.Localize();
             if (values.ContainsKey("I23")) values["I23"] = DisplayHardware.Graphics();
             viewport.Content = null;
-            foreach (var element in new FrameworkElement[] { status, progress, save, report, apply, sidebarNote, sidebarProgress, inputShield, pageTitle, pageSubtitle, header, viewport })
+            foreach (var element in new FrameworkElement[] { status, progress, save, report, apply, sidebarNote, sidebarProgress, versionPanel, inputShield, pageTitle, pageSubtitle, header, viewport })
             {
                 var parent = element.Parent as Panel;
                 if (parent != null) parent.Children.Remove(element);
@@ -177,7 +181,7 @@ namespace WindowsFreshStart
             root.ColumnDefinitions.Clear();
             header.Children.Clear();
             header.RowDefinitions.Clear();
-            rows.Clear(); pages.Clear(); dropdowns.Clear(); toggles.Clear(); doneButtons.Clear(); nav.Clear(); settingControls.Clear();
+            rows.Clear(); pages.Clear(); dropdowns.Clear(); toggles.Clear(); doneButtons.Clear(); pinTicks.Clear(); versionPanel.Children.Clear(); nav.Clear(); settingControls.Clear();
             currentWallpaperTile = null;
             wallpaperRequested = keyboardRequested = languagesRequested = false;
             BuildLayout();
@@ -282,7 +286,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         RowPanel NewRow(CardPanel card, Step item, bool icon)
         {
             var row = new RowPanel { Padding = new Thickness(12, 2, 12, 2), Separator = card.Items.Children.OfType<RowPanel>().Any() };
-            foreach (var width in new[] { new GridLength(38), new GridLength(icon ? 48 : 0), new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(176) })
+            foreach (var width in new[] { new GridLength(38), new GridLength(icon ? 48 : 0), new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(icon && selected.ContainsKey(PinStep) ? 116 : 0), new GridLength(176) })
                 row.Grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
             card.Add(row);
 
@@ -300,11 +304,12 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 UpdateNav();
                 RefreshRow(item.Id);
                 if (!check.Checked) ShowWindowsNow(item);
+                else if (item.Id == "U22" && checksInFlight == 0 && values[item.Id] == item.Choices[1]) HideStartLists();
             };
             text.MouseLeftButtonUp += (s, e) => { if (check.IsEnabled) check.Checked = !check.Checked; };
             row.Put(check, 0);
             row.Put(text, 2);
-            row.Put(chip, 4);
+            row.Put(chip, 5);
             rows[item.Id] = new Row { Step = item, Panel = row, Check = check, Text = text, Chip = chip, Installer = icon };
             return row;
         }
@@ -371,6 +376,16 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 var combo = MakeChoices(item);
                 combo.SelectionChanged += (s, e) => badge.Select(BrandKey(item));
                 PutExtra(row, combo, 220);
+            }
+            if (CanPin(item))
+            {
+                var pin = new CheckMark { Text = L.T("Закрепить", "Pin"), Checked = pins[item.Id], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 0, 0) };
+                Ui.Name(pin, L.T("Закрепить в «Пуске»: ", "Pin to Start: ") + InstallerName(item));
+                Ui.Tip(pin, L.T("Закрепить в «Пуске» при «Применить», даже если программа уже установлена. Снятая галочка ничего не открепляет.", "Pin to Start on “Apply”, even if the program is already installed. Without the tick nothing is unpinned."));
+                pin.CheckedChanged += (s, e) => SetPin(item, pin.Checked);
+                row.Put(pin, 4);
+                pinTicks.Add(pin);
+                settingControls.Add(pin);
             }
             AttachProgramMenu(row, item);
             RefreshRow(item.Id);
@@ -632,6 +647,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 if (settingCurrent) return;
                 preference.Value = values[item.Id];
                 Pick(item);
+                if (item.Id == "U22" && !toggle.On) HideStartLists();
             };
             toggles[item.Id] = toggle;
             return toggle;

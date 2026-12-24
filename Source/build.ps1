@@ -22,7 +22,9 @@ $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $target = Join-Path $Output 'Windows Fresh Start.exe'
 $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | ForEach-Object FullName)
 $icon = Join-Path $PSScriptRoot 'WindowsFreshStart.ico'
-& "$framework\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 "/out:$target" "/win32icon:$icon" "/resource:$icon,WindowsFreshStart.ico" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:"$framework\WPF\PresentationFramework.dll" /r:"$framework\WPF\PresentationCore.dll" /r:"$framework\WPF\WindowsBase.dll" /r:System.Xaml.dll @sources
+# The catalog as shipped, inside the EXE: an update compares the user's files with it to keep the programs they added.
+$originals = @('windows.steps.json', 'windows.steps.en.json', 'actions.json' | ForEach-Object { '/resource:{0},{1}' -f (Join-Path $app "Steps\$_"), $_ })
+& "$framework\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 "/out:$target" "/win32icon:$icon" "/resource:$icon,WindowsFreshStart.ico" @originals /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:"$framework\WPF\PresentationFramework.dll" /r:"$framework\WPF\PresentationCore.dll" /r:"$framework\WPF\WindowsBase.dll" /r:System.Xaml.dll @sources
 if ($LASTEXITCODE -ne 0) { throw "Compiler exited with $LASTEXITCODE" }
 $check = Start-Process -FilePath $target -ArgumentList '--validate' -Wait -PassThru
 if ($check.ExitCode -ne 0) { throw 'Step catalog validation (--validate) failed.' }

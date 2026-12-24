@@ -29,7 +29,7 @@ The app has seven pages:
 Every switch and list first shows the **current** state of your Windows. Nothing changes until you tick a step and press **Apply**.
 
 - The **tick on the left** decides whether a step is changed at all. Without it, Windows stays as it is.
-- The **switch or list on the right** decides what the step becomes. Next to a switch it says **Now on / off** (how Windows is set up) or **Will be on / off** (what Apply will do). Moving the switch ticks the step for you.
+- The **switch or list on the right** decides what the step becomes. Moving the switch ticks the step for you.
 
 The label on the right of each step tells you what is going on:
 
@@ -41,9 +41,25 @@ The label on the right of each step tells you what is going on:
 
 ### Honest about what Windows allows
 
-Some things Windows only lets *you* change (for example, the default browser, or pins in Start and on the taskbar). The app never uses hacks to get around this: it tells you what is left and opens the right window for you.
+Some things Windows only lets *you* change (for example, the default browser). The app tells you what is left and opens the right window for you.
+
+### Pins in Start
+
+Every program on the **Install programs** page has a **Pin** tick. Windows cannot add a single pin, but it can export the whole list and take a whole list back through the `ConfigureStartPins` policy (Windows 11 24H2 with KB5062660, build 26100.4770, and newer). The app reads your list, adds the ticked programs, hands it back and removes the policy a few seconds later, so you can still change the pins yourself. The previous list is saved in `Profile\Start pins`. If Start has folders that Windows does not export, the app leaves the pins alone.
+
+### If Windows does not let Edge go
+
+The Edge uninstaller looks at who started it: it lets Windows Settings through and may turn the app down. Then the app opens *Installed apps* in Settings, you press **Uninstall** there, and the app goes on by itself once Edge is gone. If you press **Hide** instead (or Settings has no working button), its shortcuts and its line in *Installed apps* go away, the files stay. To show it again, copy `Profile\Edge\Microsoft Edge.lnk` to `C:\ProgramData\Microsoft\Windows\Start Menu\Programs` and delete the value `SystemComponent` in `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Microsoft Edge`.
 
 ![Summary](Docs/screenshots/summary.png)
+
+### Older Windows
+
+A step that needs a newer Windows says **Update needed**, is left out of **Apply**, and its tooltip names the version. The versions are in `"Requires"` in `Steps\actions.json`.
+
+### Updates
+
+On start the app asks GitHub for a newer release and offers to install it. It downloads the archive, compares its SHA-256 with the one GitHub reports, replaces the files in the same folder and opens again. Your `Profile` and `Lock Backgrounds` stay, and programs you added to the `Steps` files are carried over. The replaced files are kept in `Profile\Previous version`. Betas are offered only if you already run a beta. Nothing about you or your PC is sent.
 
 ### English and Russian
 
@@ -95,6 +111,7 @@ Programs are installed with **WinGet**, the package manager built into Windows. 
    ```
    `Name` is how the program is called in Windows *Installed apps*, `Package` is the WinGet ID.
    Optional: `"StartName": "^Telegram$"` — how it is called in Start, if that differs. Programs from this section are never offered for unpinning; usually the app recognises them by their folder, and `StartName` helps when it cannot.
+   Optional, in `windows.steps.json`: `"Pin": true` ticks **Pin** for this program from the start, `"Pin": false` removes the tick (for programs without a Start menu shortcut).
 4. Optional: put a square PNG logo into `Assets\Apps`, and add an English title and description to `Steps\windows.steps.en.json`.
 
 ### Add a choice to a list (browser, archiver)
@@ -140,6 +157,8 @@ This builds a ready-to-run folder `Build` with `Windows Fresh Start.exe` and cop
 - `windows.steps.en.json` — English texts for the steps
 - `actions.json` — data for the handler: registry values, installers, apps to remove
 - `windows.ps1` — the handler that checks and applies every step
+
+For a release, set the version in `Source\AppVersion.cs`, tag it `v<version>` and attach the folder as `Windows-Fresh-Start.zip`: the app finds updates by this name.
 
 Useful switches: `--validate` checks the catalog and reports missing translations, `--preview` opens the app without changing Windows, `--lang en|ru` picks the language for one run.
 
