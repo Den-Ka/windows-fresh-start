@@ -15,17 +15,30 @@ namespace WindowsFreshStart
         {
             foreach (var association in Associations)
             {
-                string type = association.Key;
-                string key = type.StartsWith(".") ?
-                    @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\" + type + @"\UserChoice" :
-                    @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" + type + @"\UserChoice";
-                using (var choice = Registry.CurrentUser.OpenSubKey(key))
-                {
-                    var current = choice == null ? null : choice.GetValue("ProgId") as string;
-                    if (!String.Equals(current, association.Value, StringComparison.OrdinalIgnoreCase)) return false;
-                }
+                if (!String.Equals(CurrentProgId(association.Key), association.Value, StringComparison.OrdinalIgnoreCase)) return false;
             }
             return true;
+        }
+
+        static string CurrentProgId(string type)
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(type.StartsWith(".") ?
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\" + type :
+                @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" + type)) return ReadProgId(key);
+        }
+
+        // What opens a link or file type now. Current Windows 11 records a new choice in UserChoiceLatest\ProgId and may leave
+        // the old one in UserChoice, so the newer record goes first. windows.ps1 (Default-ProgId) reads them in the same order.
+        internal static string ReadProgId(RegistryKey association)
+        {
+            if (association == null) return null;
+            foreach (string name in new[] { @"UserChoiceLatest\ProgId", "UserChoice" })
+                using (var choice = association.OpenSubKey(name))
+                {
+                    var current = choice == null ? null : choice.GetValue("ProgId") as string;
+                    if (!String.IsNullOrEmpty(current)) return current;
+                }
+            return null;
         }
 
         internal static AppDefaults Find(string id, string value)
@@ -62,11 +75,8 @@ namespace WindowsFreshStart
         {
             foreach (string type in new[] { "http", "https" })
             {
-                using (var choice = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" + type + @"\UserChoice"))
-                {
-                    var current = choice == null ? null : choice.GetValue("ProgId") as string;
-                    if (String.IsNullOrEmpty(current) || current.StartsWith("MSEdge", StringComparison.OrdinalIgnoreCase)) return true;
-                }
+                string current = CurrentProgId(type);
+                if (String.IsNullOrEmpty(current) || current.StartsWith("MSEdge", StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
         }

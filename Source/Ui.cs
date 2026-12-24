@@ -248,7 +248,7 @@ namespace WindowsFreshStart
         }
     }
 
-    // On/off switch in the Windows 11 look, with "Вкл." or "Откл." beside it.
+    // On/off switch in the Windows 11 look; its Content is the word beside it ("Сейчас вкл.", "Станет откл.").
     sealed class ToggleSwitch : CheckBox
     {
         internal event EventHandler Toggled;

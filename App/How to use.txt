@@ -3,10 +3,11 @@ WINDOWS FRESH START — set up Windows 10/11 after a clean install
 GETTING STARTED
 1. Extract the whole archive to any folder. The app does not start from inside the archive.
 2. Run "Windows Fresh Start.exe" and allow it to run as administrator. If Windows shows a blue "Windows protected your PC" window, press "More info" → "Run anyway": the app is not signed with a certificate.
-3. There are seven pages on the left. You can switch the app language (English or Russian) in the list above them. The tick on the left decides whether a step is changed; the switch or list on the right decides what it becomes. At first they show how Windows is set up right now.
+3. There are seven pages on the left. You can switch the app language (English or Russian) in the list above them. The tick on the left decides whether a step is changed; the switch or list on the right decides what it becomes. At first they show how Windows is set up right now. The words next to a switch say which one it is: "Now on" is how Windows is set up, "Will be on" is what "Apply" will do. Without a tick nothing changes.
 4. Press "Apply". At the end you get a summary: anything Windows allows only by hand is listed there, with "Open" buttons.
 
 The labels on the right show the state: "Set" and "Installed" mean it is already like that, "Will change" means it changes after "Apply". Hover over the other labels to see an explanation.
+"Already done" (Notepad tabs): Windows does not tell whether this is set up, so once you have done it, press the button and the step stops reminding you. The mark counts only for this Windows installation.
 It is a good idea to tick "Create a restore point" (first page) before making changes.
 "Save choices" remembers your ticks in Profile\force-profile.json for the next run. Keep the whole folder (for example on a USB stick or in the cloud): after your next Windows install, run it again and everything is already chosen.
 
@@ -22,6 +23,7 @@ Programs are installed with WinGet. To add one:
    For the English interface add the title and description to Steps\windows.steps.en.json ("Steps" section).
 3. In Steps\actions.json, in the "Installers" section, add a line with the same Id:
    "I40": { "Name": "^Name as in Installed apps", "Url": "program website", "Package": "WinGet.Package.ID" },
+   Optional: "StartName": "^Name as in Start" - add it if the program is called differently in the Start menu ("Telegram Desktop" is just "Telegram" there). The app never offers to unpin programs from this section; usually it recognises them by their folder, and StartName helps when it cannot.
 4. Put the logo (square PNG) into Assets\Apps with the name from Icon.
 
 ADDING A CHOICE TO A LIST (browser, archiver)

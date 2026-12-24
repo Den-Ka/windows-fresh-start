@@ -53,8 +53,6 @@ namespace WindowsFreshStart
             Title = "Windows Fresh Start" + (preview ? L.T(" — просмотр", " — preview") : "");
             save.Text = L.T("Сохранить выбор", "Save choices");
             report.Text = L.T("Итоги", "Summary");
-            Application.Current.Resources["ToggleOn"] = L.T("Вкл.", "On");
-            Application.Current.Resources["ToggleOff"] = L.T("Откл.", "Off");
             root.Background = WindowsTheme.Background;
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(276) });
             root.ColumnDefinitions.Add(new ColumnDefinition());
@@ -179,7 +177,7 @@ namespace WindowsFreshStart
             root.ColumnDefinitions.Clear();
             header.Children.Clear();
             header.RowDefinitions.Clear();
-            rows.Clear(); pages.Clear(); dropdowns.Clear(); toggles.Clear(); nav.Clear(); settingControls.Clear();
+            rows.Clear(); pages.Clear(); dropdowns.Clear(); toggles.Clear(); doneButtons.Clear(); nav.Clear(); settingControls.Clear();
             currentWallpaperTile = null;
             wallpaperRequested = keyboardRequested = languagesRequested = false;
             BuildLayout();
@@ -254,6 +252,10 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 page.Children.Add(card);
             }
             var items = catalog.Steps.Where(s => s.Stage == number && s.Id != "S26").ToArray();
+            if (items.Any(s => s.Toggle))
+                page.Children.Add(new TextBlock { Foreground = WindowsTheme.Muted, FontSize = Styles.Small, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 10),
+                    Text = L.T("Галочка слева — менять ли пункт. Переключатель или список справа — каким он станет. Без галочки Windows остаётся как сейчас.",
+                        "The tick on the left: change this step or not. The switch or list on the right: what it becomes. Without a tick, Windows stays as it is now.") });
             foreach (var group in items.GroupBy(x => String.IsNullOrEmpty(x.Group) ? L.T("Настройки", "Settings") : x.Group))
             {
                 AddHeading(page, group.Key);
@@ -287,6 +289,8 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             var check = new CheckMark { Checked = selected[item.Id], HorizontalAlignment = HorizontalAlignment.Left };
             Ui.Name(check, item.Title);
             System.Windows.Automation.AutomationProperties.SetHelpText(check, item.Description ?? "");
+            Ui.Tip(check, item.Stage == Catalog.InstallStage && icon ? L.T("Установить при «Применить»", "Install on “Apply”") : item.Stage == Catalog.RemoveStage ? L.T("Удалить при «Применить»", "Remove on “Apply”") :
+                L.T("Менять этот пункт при «Применить»", "Change this step on “Apply”"));
             var text = new RowText { Text = item.Title, Subtitle = item.Description, Margin = new Thickness(0, 0, 12, 0) };
             var chip = new StatusChip();
             check.CheckedChanged += (s, e) => {
@@ -295,6 +299,7 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
                 Changed();
                 UpdateNav();
                 RefreshRow(item.Id);
+                if (!check.Checked) ShowWindowsNow(item);
             };
             text.MouseLeftButtonUp += (s, e) => { if (check.IsEnabled) check.Checked = !check.Checked; };
             row.Put(check, 0);
@@ -323,6 +328,14 @@ IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
             else if (item.Id == "D08") PutExtra(row, MakeSystemChoice(item), 300);
             else if (item.Toggle && item.Choices != null && item.Choices.Length == 2) PutExtra(row, MakeToggle(item), 220);
             else if (item.Choices != null) PutExtra(row, MakeChoices(item), 220);
+            else if (item.ManualDone)
+            {
+                var button = new ActionButton { Text = L.T("Уже сделано", "Already done") };
+                button.Click += (s, e) => MarkDone(item, !IsDone(item));
+                Ui.Tip(button, L.T("Windows не показывает, сделан ли этот пункт. Отметка действует только для этой Windows.", "Windows does not tell whether this step is done. The mark is only for this Windows."));
+                doneButtons[item.Id] = button;
+                PutExtra(row, button, 150);
+            }
             else if (item.Id == "D15")
             {
                 var box = new TextField { Text = values[item.Id], MaxLength = 15 };

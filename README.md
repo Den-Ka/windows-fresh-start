@@ -26,17 +26,22 @@ The app has seven pages:
 
 ### It starts from how your Windows is set up now
 
-Every switch and list first shows the **current** state of your Windows. Nothing changes until you tick a step and press **Apply**. The label on the right of each step tells you what is going on:
+Every switch and list first shows the **current** state of your Windows. Nothing changes until you tick a step and press **Apply**.
+
+- The **tick on the left** decides whether a step is changed at all. Without it, Windows stays as it is.
+- The **switch or list on the right** decides what the step becomes. Next to a switch it says **Now on / off** (how Windows is set up) or **Will be on / off** (what Apply will do). Moving the switch ticks the step for you.
+
+The label on the right of each step tells you what is going on:
 
 - **Set** / **Installed** / **Done** — already the way you want it.
 - **Will change** / **Will be installed** — happens when you press Apply.
-- **Set up by hand** — Windows does not let apps change this. The summary at the end gives you an **Open** button that takes you straight to the right place.
+- **Set up by hand** — Windows does not let apps change this. The summary at the end gives you an **Open** button that takes you straight to the right place. If Windows does not even tell whether it is done (Notepad tabs), press **Already done** and the step stops reminding you. The mark is kept in `Profile\done-by-hand.json` and counts only for this Windows installation.
 
 ![Start menu, dark theme](Docs/screenshots/start-menu-dark.png)
 
 ### Honest about what Windows allows
 
-Some things Windows only lets *you* change (for example, the default browser). The app never uses hacks to get around this: it tells you what is left and opens the right window for you.
+Some things Windows only lets *you* change (for example, the default browser, or pins in Start and on the taskbar). The app never uses hacks to get around this: it tells you what is left and opens the right window for you.
 
 ![Summary](Docs/screenshots/summary.png)
 
@@ -89,6 +94,7 @@ Programs are installed with **WinGet**, the package manager built into Windows. 
    "I40": { "Name": "^Obsidian", "Url": "https://obsidian.md", "Package": "Obsidian.Obsidian" },
    ```
    `Name` is how the program is called in Windows *Installed apps*, `Package` is the WinGet ID.
+   Optional: `"StartName": "^Telegram$"` — how it is called in Start, if that differs. Programs from this section are never offered for unpinning; usually the app recognises them by their folder, and `StartName` helps when it cannot.
 4. Optional: put a square PNG logo into `Assets\Apps`, and add an English title and description to `Steps\windows.steps.en.json`.
 
 ### Add a choice to a list (browser, archiver)
@@ -125,6 +131,8 @@ The app is a single WPF window in C# 5, compiled with the `csc.exe` that ships w
 ```powershell
 powershell -ExecutionPolicy Bypass -File Source\build.ps1
 ```
+
+`Source\test-handler.ps1` tests the handler on made-up Windows states; it works in a registry key of its own and changes nothing else.
 
 This builds a ready-to-run folder `Build` with `Windows Fresh Start.exe` and copies the catalog from `App` next to it (pass `-Output <folder>` to build elsewhere). Your `Profile` and `Lock Backgrounds` there are never overwritten. The catalog of steps lives in `App\Steps`:
 

@@ -36,6 +36,99 @@ namespace WindowsFreshStart
             return null;
         }
 
+        // The newer default-app record must win over the older one. Uses a registry key of its own.
+        static bool ProgIdTest()
+        {
+            string path = @"Software\WindowsFreshStartTest-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path))
+                {
+                    if (AppDefaults.ReadProgId(key) != null) return false;
+                    using (var old = key.CreateSubKey("UserChoice")) old.SetValue("ProgId", "MSEdgeHTM");
+                    if (AppDefaults.ReadProgId(key) != "MSEdgeHTM") return false;
+                    using (var latest = key.CreateSubKey(@"UserChoiceLatest\ProgId")) latest.SetValue("ProgId", "ChromeHTML");
+                    return AppDefaults.ReadProgId(key) == "ChromeHTML";
+                }
+            }
+            finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, false); }
+        }
+
+        // "Done by hand" belongs to one Windows only and survives a restart of the app.
+        static bool MarksTest()
+        {
+            string path = Path.Combine(AppFolders.Of("Temp"), "marks-selftest-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                new DoneMarks(path, "one").Set("D19", true);
+                if (!new DoneMarks(path, "one").Has("D19") || new DoneMarks(path, "two").Has("D19")) return false;
+                new DoneMarks(path, "one").Set("D19", false);
+                return !new DoneMarks(path, "one").Has("D19");
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+        }
+
+        // The Edge row follows the browser step at once. Returns what is wrong, or null.
+        string EdgeRowProblem()
+        {
+            if (!selected.ContainsKey("A42") || !selected.ContainsKey("I01")) return null;
+            bool edge = selected["A42"], browser = selected["I01"];
+            string choice = values["I01"];
+            var installed = probes["I01"];
+            ShowStage(Catalog.InstallStage);
+            ShowStage(Catalog.RemoveStage);
+            var row = rows["A42"];
+            try
+            {
+                row.Check.Checked = true;
+                rows["I01"].Check.Checked = true;
+                RefreshRows();
+                if (row.Chip.Kind != ChipKind.Pending || !row.Text.Subtitle.StartsWith(values["I01"], StringComparison.Ordinal)) return "Edge row: installed browser";
+                probes.Remove("I01");
+                foreach (string name in new[] { "Mozilla Firefox", "Google Chrome" })
+                {
+                    dropdowns["I01"].SelectedItem = dropdowns["I01"].Items.OfType<Choice>().First(x => x.Id == name);
+                    if (row.Chip.Kind != ChipKind.Pending || !row.Text.Subtitle.Contains(name) || Ui.TipOf(row.Chip) != row.Text.Subtitle) return "Edge row: " + name + " to be installed";
+                }
+                rows["I01"].Check.Checked = false;
+                if (row.Chip.Kind != ChipKind.Blocked) return "Edge row: no browser";
+                return null;
+            }
+            finally
+            {
+                dropdowns["I01"].SelectedItem = dropdowns["I01"].Items.OfType<Choice>().First(x => x.Id == choice);
+                rows["I01"].Check.Checked = browser;
+                row.Check.Checked = edge;
+                probes["I01"] = installed;
+                RefreshRows();
+            }
+        }
+
+        // A switch says what Windows has now or what it will become, and a step marked as done stops asking.
+        string RowProblem()
+        {
+            if (!selected.ContainsKey("U30") || !selected.ContainsKey("D19")) return null;
+            ShowStage(Catalog.StartStage);
+            var toggle = toggles["U30"];
+            Accept("U30", new Outcome { Code = Runner.Already }, OptionVersion("U30"));
+            string off = L.T("Сейчас откл.", "Now off"), on = L.T("Станет вкл.", "Will be on");
+            Detected(catalog.Steps.First(s => s.Id == "U30"), "Откл", OptionVersion("U30"));
+            if (selected["U30"] || toggle.On || (string)toggle.Content != off || rows["U30"].Chip.Kind != ChipKind.Done) return "Switch: state of Windows";
+            toggle.On = true;
+            if (!selected["U30"] || (string)toggle.Content != on) return "Switch: change";
+            rows["U30"].Check.Checked = false;
+            Detected(catalog.Steps.First(s => s.Id == "U30"), "Откл", OptionVersion("U30"));
+            ShowStage(2);
+            var step = rows["D19"].Step;
+            var manual = probes["D19"];
+            MarkDone(step, true);
+            if (rows["D19"].Chip.Kind != ChipKind.Done || Pending(step)) return "Done mark: set";
+            MarkDone(step, false);
+            probes["D19"] = manual;
+            RefreshRow("D19");
+            return rows["D19"].Chip.Kind == ChipKind.Manual && Pending(step) ? null : "Done mark: removed";
+        }
+
         internal bool InspectPreview()
         {
             if (!preview) return false;
@@ -69,8 +162,16 @@ namespace WindowsFreshStart
                 { "D15", new Outcome { Code = Runner.Already } }, { "P01", new Outcome { Code = Runner.Already } }
             };
             foreach (var sample in samples) if (selected.ContainsKey(sample.Key)) probes[sample.Key] = sample.Value;
-            if (catalog.Steps.Any(s => s.Id == "I05")) { runningId = "I05"; }
             bool passed = true;
+            if (!ProgIdTest()) passed = Issue(review, "Default app record order");
+            else if (!MarksTest()) passed = Issue(review, "Done marks");
+            else
+            {
+                string problem = EdgeRowProblem() ?? RowProblem();
+                if (problem != null) passed = Issue(review, problem);
+            }
+            if (passed && selected.ContainsKey("A42")) selected["A42"] = true;
+            if (catalog.Steps.Any(s => s.Id == "I05")) { runningId = "I05"; }
             for (int number = 1; number <= Stages.Length && passed; number++)
             {
                 ShowStage(number);
@@ -93,6 +194,15 @@ namespace WindowsFreshStart
                         Snapshot(root, review, "freshstart-gallery");
                         viewport.ScrollToVerticalOffset(0);
                     }
+                    foreach (string id in new[] { "U30", "D19" })
+                        if (rows.ContainsKey(id) && rows[id].Step.Stage == number)
+                        {
+                            rows[id].Panel.BringIntoView(new Rect(0, 0, 10, 400));
+                            UpdateLayout();
+                            Ui.DoEvents();
+                            Snapshot(root, review, "freshstart-" + id);
+                            viewport.ScrollToVerticalOffset(0);
+                        }
                 }
             }
             // The language switch rebuilds the window in place: the page, ticks and chips must survive it.
@@ -147,12 +257,21 @@ namespace WindowsFreshStart
                 Ui.DoEvents();
                 Snapshot(confirm.Root, review, "freshstart-confirm");
                 confirm.Close();
+
+                var wait = BuildBrowserWait("Google Chrome", () => { });
+                wait.ShowActivated = false;
+                wait.Left = wait.Top = -30000;
+                wait.Show();
+                wait.UpdateLayout();
+                Ui.DoEvents();
+                Snapshot(wait.Root, review, "freshstart-browser");
+                wait.Close();
             }
             if (passed && review != null)
             {
                 results.Add(new RunResult { Title = L.T("Сделать Google Chrome приложением по умолчанию", "Make Google Chrome your default app"), Kind = ResultKind.Manual, Target = "ms-settings:defaultapps",
                     Text = L.T("Windows разрешает менять приложения по умолчанию только вручную. Нажмите «Открыть» и выберите «Установить по умолчанию».", "Windows lets you change default apps only by hand. Press “Open” and choose “Set default”.") });
-                results.Add(new RunResult { Title = L.T("Открывать Блокнот без старых вкладок", "Open Notepad without old tabs"), Kind = ResultKind.Manual, Target = "notepad.exe", Text = L.T("В Блокноте → Параметры → «Начать новый сеанс».", "In Notepad → Settings → “Start new session”.") });
+                results.Add(new RunResult { Title = L.T("Открывать Блокнот без старых вкладок", "Open Notepad without old tabs"), Kind = ResultKind.Manual, Target = "notepad.exe", Step = catalog.Steps.FirstOrDefault(s => s.Id == "D19"), Text = L.T("В Блокноте → Параметры → «Начать новый сеанс».", "In Notepad → Settings → “Start new session”.") });
                 results.Add(new RunResult { Title = L.T("Удалить Microsoft Edge", "Remove Microsoft Edge"), Kind = ResultKind.Blocked, Text = L.T("Сначала назначьте другой браузер по умолчанию.", "Set another default browser first.") });
                 foreach (var item in catalog.Steps.Take(8)) results.Add(new RunResult { Title = item.Title, Kind = ResultKind.Applied });
                 restartRequired = true;

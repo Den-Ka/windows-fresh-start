@@ -41,13 +41,33 @@ function Packages([string]$name) { @(Cached 'appx' { Get-AppxPackage } | Where-O
 function Read-Value([string]$path, [string]$name) {
     $item = Get-ItemProperty -LiteralPath $path -Name $name -ErrorAction SilentlyContinue
     if ($null -eq $item) { return $null }
-    return $item.$name
+    $value = $item.$name
+    # PowerShell unrolls lists on return: byte[] would come out as Object[] and an empty one as "no value".
+    # The comma hands the list over whole, so the caller can tell empty from missing.
+    if ($value -is [array]) { return , $value }
+    return $value
 }
 
 function Write-Value([string]$path, [string]$name, $value) {
     if (-not (Test-Path -LiteralPath $path)) { New-Item -Path $path -Force | Out-Null }
     $type = if ($value -is [string]) { 'String' } elseif ($value -is [byte[]]) { 'Binary' } else { 'DWord' }
     New-ItemProperty -LiteralPath $path -Name $name -Value $value -PropertyType $type -Force | Out-Null
+}
+
+function On-Off([bool]$on) { if ($on) { T 'Вкл.' 'On' } else { T 'Откл.' 'Off' } }
+
+function Show-Value($value) {
+    if ($null -eq $value) { return (T 'нет значения' 'no value') }
+    if ($value -is [array] -and $value.Length -eq 0) { return (T 'пусто' 'empty') }
+    if ($value -is [byte[]]) { return [BitConverter]::ToString($value) }
+    return ($value -join ', ')
+}
+
+# "Not as asked yet", with what was expected and what Windows has. The app writes it to the log, and shows it
+# when a step ran but the check after it still sees the old state. While applying there is nothing to report yet.
+function Differs([string]$what, $expected, $actual) {
+    if ($script:apply) { return (Result 0) }
+    return (Result 0 ((T '{0}: ожидалось «{1}», прочитано «{2}»' '{0}: expected “{1}”, read “{2}”') -f $what, (Show-Value $expected), (Show-Value $actual)))
 }
 
 # A rule entry is [key, name, value] or [key, name, value, value Windows assumes while the entry is absent].
@@ -106,8 +126,20 @@ function Registry-Rule($items) {
             if ($null -eq $item[2]) { Remove-ItemProperty -LiteralPath $item[0] -Name $item[1] -ErrorAction SilentlyContinue }
             else { Write-Value $item[0] $item[1] $item[2] }
         }
+        return (Result 0)
     }
-    return (Result 0)
+    return (Result 0 (($pending | ForEach-Object { (Differs ($_[0] + '\' + $_[1]) $_[2] (Read-Value $_[0] $_[1])).Output }) -join "`n"))
+}
+
+# The program that opens a link type now. Current Windows 11 records a new choice in UserChoiceLatest\ProgId and may
+# leave the old one in UserChoice, so the newer record goes first. AppDefaults.cs reads them in the same order.
+function Default-ProgId([string]$type) {
+    $base = "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$type"
+    foreach ($key in "$base\UserChoiceLatest\ProgId", "$base\UserChoice") {
+        $id = Read-Value $key 'ProgId'
+        if ($id) { return $id }
+    }
+    return $null
 }
 
 # Ids of the folders Start can show next to the power button (HKCU\...\Start\VisiblePlaces).
@@ -220,6 +252,24 @@ function Find-Program($program, [string]$folder) {
     return $null
 }
 
+# The program file an installed entry shows as its icon. Some entries (Steam) show their uninstaller instead: that is not the program.
+$uninstallerName = '(?i)unins|uninstall|setup|installer'
+function Icon-Program($entry) {
+    $icon = "$($entry.DisplayIcon)".Split(',')[0].Trim('"', ' ')
+    if ($icon -like '*.exe' -and (Test-Path -LiteralPath $icon -PathType Leaf) -and (Split-Path $icon -Leaf) -notmatch $uninstallerName) { return $icon }
+}
+
+# The EXE of an installed entry: its icon, otherwise what the catalog knows about this program.
+function Entry-Program($entry) {
+    $file = Icon-Program $entry
+    if ($file) { return $file }
+    $program = Catalog-Programs | Where-Object { $_.Name -and $entry.DisplayName -match $_.Name } | Select-Object -First 1
+    if (-not $program) { return }
+    $file = (Locate-Program $program).Launch
+    if ($file -like '*.lnk') { $file = (New-Object -ComObject WScript.Shell).CreateShortcut($file).TargetPath }
+    if ($file -like '*.exe' -and (Test-Path -LiteralPath $file -PathType Leaf) -and (Split-Path $file -Leaf) -notmatch $uninstallerName) { return $file }
+}
+
 # Where an installed program lives and what starts it: a file, a Start-menu shortcut or a Store app ID.
 function Locate-Program($program) {
     $folder = ''; $launch = ''
@@ -236,7 +286,7 @@ function Locate-Program($program) {
         $icon = "$($entry.DisplayIcon)".Split(',')[0].Trim('"', ' ')
         if ($entry.InstallLocation -and (Test-Path -LiteralPath "$($entry.InstallLocation)".Trim('"'))) { $folder = "$($entry.InstallLocation)".Trim('"') }
         elseif ($icon -and (Test-Path -LiteralPath $icon -PathType Leaf)) { $folder = Split-Path $icon }
-        if ($icon -like '*.exe' -and (Test-Path -LiteralPath $icon -PathType Leaf) -and (Split-Path $icon -Leaf) -notmatch '(?i)unins|uninstall|setup|installer') { $launch = $icon }
+        $launch = "$(Icon-Program $entry)"
     }
     if (-not $folder) {
         $file = @($program.Paths | Where-Object { $_ } | ForEach-Object { Expand $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) | Select-Object -First 1
@@ -260,6 +310,30 @@ function Locate-Program($program) {
     [ordered]@{ Folder = "$folder"; Launch = "$launch" }
 }
 
+# Some installers hand the work over to another process and exit early (Discord does), so the program shows up later.
+# Looks again every two seconds until it is there, but no longer than the limit.
+function Wait-Program($program, [string]$folder, [int]$seconds = 120) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ($true) {
+        foreach ($list in 'arp', 'appx') { $script:cache.Remove($list) }
+        $found = Find-Program $program $folder
+        if ($found -or (Get-Date) -ge $deadline) { return $found }
+        Start-Sleep -Seconds 2
+    }
+}
+
+# The installer file stays locked while anything started from it still runs. What cannot be deleted even after a minute
+# goes to the log, and the app deletes it at its next start.
+function Remove-Installer([string]$file, [int]$tries = 30) {
+    for ($try = 1; Test-Path -LiteralPath $file; $try++) {
+        try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop; return }
+        catch {
+            if ($try -ge $tries) { [Console]::Error.WriteLine((T 'Временный установщик пока не удалён: ' 'The temporary installer is not deleted yet: ') + $_.Exception.Message); return }
+        }
+        Start-Sleep -Seconds 2
+    }
+}
+
 function Install-Program($program, [string]$folder) {
     $found = Find-Program $program $folder
     if ($found) { return (Result 10 $found) }
@@ -267,7 +341,7 @@ function Install-Program($program, [string]$folder) {
     if (-not $automatic) {
         return (Guide $program.Url (T 'Откройте официальную страницу и установите программу.' 'Open the official page and install the program.'))
     }
-    if (-not $script:apply) { return (Result 0) }
+    if (-not $script:apply) { return (Differs (T "Программа в списке установленных ($($program.Name))" "Program in the installed list ($($program.Name))") (T 'есть' 'present') (T 'нет' 'missing')) }
 
     if ($program.Download -or $program.Release -or $program.Page) {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -304,7 +378,8 @@ function Install-Program($program, [string]$folder) {
             }
             if ($process.ExitCode -in @(1641, 3010)) { return (Result 20) }
             if ($process.ExitCode -ne 0) { throw (T "Установщик завершился с кодом $($process.ExitCode)." "The installer exited with code $($process.ExitCode).") }
-        } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+            Wait-Program $program $folder | Out-Null
+        } finally { Remove-Installer $file }
         return (Result 0)
     }
 
@@ -312,12 +387,18 @@ function Install-Program($program, [string]$folder) {
         else { @('install', '--id', $program.Package, '--exact', '--source', 'winget') }
     $arguments += @('--silent', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity')
     if ($program.Override) { $arguments += @('--override', $program.Override) }
-    if ($program.Scope -eq 'user') { return (Result (Invoke-Winget ($arguments + @('--scope', 'user')) -AsUser)) }
+    if ($program.Scope -eq 'user') {
+        $code = Invoke-Winget ($arguments + @('--scope', 'user')) -AsUser
+        if ($code -eq 0) { Wait-Program $program $folder | Out-Null }
+        return (Result $code)
+    }
     if ($program.Child -and $folder -and [IO.Path]::IsPathRooted($folder) -and $folder -notmatch '["\x00-\x1f]' -and
         (Test-Path -LiteralPath ([IO.Path]::GetPathRoot($folder)))) {
         $arguments += @('--location', $folder.TrimEnd('\'))
     }
-    return (Result (Invoke-Winget $arguments))
+    $code = Invoke-Winget $arguments
+    if ($code -eq 0) { Wait-Program $program $folder | Out-Null }
+    return (Result $code)
 }
 
 function Split-Command([string]$command) {
@@ -450,10 +531,51 @@ function Verb($item, [string]$pattern) {
     @($item.Verbs()) | Where-Object { $_.Name.Replace('&', '') -match $pattern } | Select-Object -First 1
 }
 
+# Every program the wizard can install, options of the lists and programs added by the user included.
+function Catalog-Programs {
+    foreach ($entry in $data.Installers.PSObject.Properties) {
+        if ($entry.Value.Options) { $entry.Value.Options.PSObject.Properties | ForEach-Object { $_.Value } } else { $entry.Value }
+    }
+    # The graphics driver step (I23) picks its program by the hardware.
+    foreach ($name in '^NVIDIA App', 'Intel.*(Driver.*Support Assistant|DSA)', '^AMD Software') { [pscustomobject]@{ Name = $name } }
+}
+
+# Folders that belong to one installed program. Shared ones (Program Files, AppData, Windows...) say nothing about whose file it is.
+function Program-Folders($program) {
+    if (-not $program.Name) { return }
+    $shared = @($env:ProgramFiles, $programFiles86, $env:ProgramData, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", $env:APPDATA, $env:USERPROFILE) |
+        Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') }
+    $folders = foreach ($entry in @(Installed $program.Name)) {
+        "$($entry.InstallLocation)".Trim('"', ' ')
+        $icon = "$($entry.DisplayIcon)".Split(',')[0].Trim('"', ' ')
+        if ($icon -match '^[a-z]:\\.+\\') { [IO.Path]::GetDirectoryName($icon) }
+    }
+    @($folders | Where-Object { $_ -match '^[a-z]:\\.' } | ForEach-Object { $_.TrimEnd('\') } |
+        Where-Object { $_ -notin $shared -and -not "$_\".StartsWith("$env:SystemRoot\", [StringComparison]::OrdinalIgnoreCase) } | Select-Object -Unique)
+}
+
+# Whether a Start entry is one of these programs. Its name there may differ from the installed list ("Telegram" and
+# "Telegram Desktop"), so besides the names this compares the Store package and the file the entry starts.
+function From-Catalog($item, $programs) {
+    $target = "$($item.ExtendedProperty('System.Link.TargetParsingPath'))"
+    foreach ($program in $programs) {
+        if ($program.StartName -and $item.Name -match $program.StartName) { return $true }
+        if ($program.Name -and $item.Name -match $program.Name) { return $true }
+        if ($program.Appx -and "$($item.Path)" -like ($program.Appx + '_*!*')) { return $true }
+        if (-not $target) { continue }
+        if (@($program.Paths | Where-Object { $_ -and (Expand $_) -eq $target }).Count) { return $true }
+        foreach ($folder in Program-Folders $program) {
+            if ($target.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+    }
+    return $false
+}
+
 function Pin-State {
     $items = Apps-Folder
+    $programs = @(Catalog-Programs)
     $pinned = @($items | Where-Object { Verb $_ '^(Открепить от меню|Открепить от начального|Unpin from Start)' })
-    $extra = @($pinned | Where-Object { $_.Name -notmatch $data.Pins.Keep })
+    $extra = @($pinned | Where-Object { $_.Name -notmatch $data.Pins.Keep -and -not (From-Catalog $_ $programs) })
     $missing = foreach ($pattern in $data.Pins.Want) {
         $present = @($items | Where-Object { $_.Name -match "^($pattern)$" })
         if ($present.Count -and -not @($pinned | Where-Object { $_.Name -match "^($pattern)$" }).Count) { $present[0].Name }
@@ -562,7 +684,7 @@ function Invoke-Step([string]$id, [string]$value) {
         $result = Install-Program $program ''
         if ($result.Code -eq 10) {
             if (Program-Settings $program $value $script:apply) { return $result }
-            return (Result 0)
+            return (Differs (T 'Папки программы' 'Program folders') (T 'как в полях пункта' 'as in the step''s fields') (T 'другие' 'different'))
         }
         if ($result.Code -eq 0 -and $script:apply) { Program-Settings $program $value $true | Out-Null }
         return $result
@@ -600,13 +722,16 @@ function Invoke-Step([string]$id, [string]$value) {
         { $_ -in $StartFolders.Keys } {
             # The folders next to the power button: VisiblePlaces lists them as 16-byte ids, in any order.
             $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Start'
+            # An empty value means every button is off. No value at all is a new account: Windows 11 shows none of them then,
+            # and does not create the value by itself.
             $places = Read-Value $key 'VisiblePlaces'
+            if ($null -eq $places) { $places = [byte[]]@() }
+            if ($places -isnot [byte[]]) { throw (T 'Не удалось прочитать список кнопок рядом с кнопкой питания (VisiblePlaces).' 'Could not read the list of buttons next to the power button (VisiblePlaces).') }
             $wanted = $value -eq 'Вкл'
-            $ids = @()
-            if ($places) { for ($i = 0; $i + 16 -le $places.Length; $i += 16) { $ids += [BitConverter]::ToString($places, $i, 16) } }
+            $ids = @(for ($i = 0; $i + 16 -le $places.Length; $i += 16) { [BitConverter]::ToString($places, $i, 16) })
             $mine = [BitConverter]::ToString([byte[]]$StartFolders[$id])
-            if ($places -and (($ids -contains $mine) -eq $wanted)) { return (Result 10) }
-            if (-not $script:apply) { return (Result 0) }
+            if (($ids -contains $mine) -eq $wanted) { return (Result 10) }
+            if (-not $script:apply) { return (Differs (T 'Кнопка рядом с кнопкой питания' 'Button next to the power button') (On-Off $wanted) (On-Off (-not $wanted))) }
             $ids = @($ids | Where-Object { $_ -ne $mine })
             if ($wanted) { $ids += $mine }
             $bytes = [byte[]]@($ids | ForEach-Object { $_ -split '-' | ForEach-Object { [Convert]::ToByte($_, 16) } })
@@ -768,13 +893,13 @@ function Invoke-Step([string]$id, [string]$value) {
                 }
                 Set-WinDefaultInputMethodOverride -InputTip $value
             }
-            return (Result 0)
+            return (Differs (T 'Раскладка по умолчанию' 'Default layout') $value (Get-WinDefaultInputMethodOverride).InputMethodTip)
         }
         'D08' {
             if ((Get-TimeZone).Id -eq $value) { return (Result 10) }
             $zone = Get-TimeZone -Id $value
             if ($script:apply) { Set-TimeZone -InputObject $zone }
-            return (Result 0)
+            return (Differs (T 'Часовой пояс' 'Time zone') $value (Get-TimeZone).Id)
         }
         'E15' {
             # The Downloads folder as Windows knows it (Explorer, browsers, "Save as"). Files already there are not moved.
@@ -817,7 +942,7 @@ function Invoke-Step([string]$id, [string]$value) {
             $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
             $helper = Read-Value $run 'WindowsSetupScreenCapture'
             if ((Read-Value $keyboard 'PrintScreenKeyForSnippingEnabled') -eq $snipping -and -not $helper) { return (Result 10) }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) { return (Differs "$keyboard\PrintScreenKeyForSnippingEnabled" $snipping (Read-Value $keyboard 'PrintScreenKeyForSnippingEnabled')) }
             Write-Value $keyboard 'PrintScreenKeyForSnippingEnabled' $snipping
             if ($helper) {
                 Remove-ItemProperty -LiteralPath $run -Name 'WindowsSetupScreenCapture' -ErrorAction SilentlyContinue
@@ -896,7 +1021,7 @@ function Invoke-Step([string]$id, [string]$value) {
                 $_.CreationTime -and [Management.ManagementDateTimeConverter]::ToDateTime($_.CreationTime) -ge (Get-Date).AddHours(-24)
             })
             if ($recent.Count) { return (Result 10) }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) { return (Differs (T 'Точка восстановления за последние 24 часа' 'Restore point from the last 24 hours') (T 'есть' 'present') (T 'нет' 'missing')) }
             Enable-ComputerRestore -Drive ($env:SystemDrive + '\') -ErrorAction SilentlyContinue
             Checkpoint-Computer -Description 'Windows Fresh Start' -RestorePointType MODIFY_SETTINGS -WarningAction Stop
             return (Result 0)
@@ -941,7 +1066,7 @@ function Invoke-Step([string]$id, [string]$value) {
                     if ($actual[$i] -ne $desired[$i]) { & "$env:SystemRoot\System32\powercfg.exe" /change $names[$i] $minutes[$i] | Out-Null }
                 }
             }
-            return (Result 0)
+            return (Differs (T 'Экран и сон, секунды (от сети, от батареи)' 'Screen and sleep, seconds (mains, battery)') $desired $actual)
         }
         'S26' {
             $pending = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending',
@@ -954,17 +1079,23 @@ function Invoke-Step([string]$id, [string]$value) {
         'A42' {
             $edge = Installed '^Microsoft Edge$' | Select-Object -First 1
             if (-not $edge) { return (Result 11) }
-            $base = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations'
-            $choices = @((Read-Value "$base\http\UserChoice" 'ProgId'), (Read-Value "$base\https\UserChoice" 'ProgId'))
+            $choices = @((Default-ProgId 'http'), (Default-ProgId 'https'))
             if (@($choices | Where-Object { -not $_ -or $_ -like 'MSEdge*' }).Count) {
-                return (Blocked (T 'Edge удаляется, только когда ссылки открывает другой браузер. Мастер попросит выбрать его в конце применения: откроет нужное окно Windows и дождётся выбора.' 'Edge can be removed only when another browser opens links. At the end of the run the app opens the Windows window for that and waits for your choice.'))
+                return (Blocked (T 'Edge удаляется, только когда ссылки открывает другой браузер, а сейчас их открывает Edge.' 'Edge can be removed only when another browser opens links, and right now Edge opens them.'))
             }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) { return (Differs 'Microsoft Edge' (T 'удалён' 'removed') (T 'установлен' 'installed')) }
             Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            Uninstall-Entry $edge '--force-uninstall' | Out-Null
-            $script:cache.Clear()
-            if (@(Installed '^Microsoft Edge$').Count) { return (Blocked (T 'Windows не разрешила удалить Edge: установщик Edge отказал в удалении.' 'Windows did not let Edge be removed: the Edge installer refused.')) }
-            return (Result 13)
+            $reason = ''
+            try { $reason = (T 'код установщика ' 'installer code ') + (Uninstall-Entry $edge '--force-uninstall') } catch { $reason = $_.Exception.Message }
+            # The installer may finish in a copy of itself, so give the entry a moment to go.
+            $deadline = (Get-Date).AddSeconds(30)
+            while ($true) {
+                $script:cache.Clear()
+                if (@(Installed '^Microsoft Edge$').Count -eq 0) { return (Result 13) }
+                if ((Get-Date) -ge $deadline) { break }
+                Start-Sleep -Seconds 2
+            }
+            return (Blocked ((T 'Windows не разрешила удалить Edge ({0}). Microsoft допускает его удаление не во всех странах. Edge остался и работает как раньше; его автозапуск и работу в фоне можно выключить в разделе «Автозагрузка и фон».' 'Windows did not let Edge be removed ({0}). Microsoft allows removing it only in some countries. Edge stays and works as before; you can turn off its startup and background work on the “Startup and background” page.') -f $reason))
         }
         'A39' {
             $entry = Installed '^Microsoft OneDrive$' | Select-Object -First 1
@@ -981,7 +1112,7 @@ function Invoke-Step([string]$id, [string]$value) {
                     return (Guide '' (T 'Рабочий стол, документы или изображения лежат в OneDrive. Выключите их перенос: OneDrive → «Параметры» → «Синхронизация и резервное копирование» → «Управление резервным копированием», затем запустите мастер снова.' 'Your Desktop, Documents or Pictures are in OneDrive. Turn that off: OneDrive → Settings → Sync and back up → Manage back up, then run the app again.'))
                 }
             }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) { return (Differs 'OneDrive' (T 'удалён' 'removed') (T 'установлен' 'installed')) }
             Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             if ($entry) { Uninstall-Entry $entry | Out-Null }
             else {
@@ -989,6 +1120,8 @@ function Invoke-Step([string]$id, [string]$value) {
                 if (-not $setup) { throw (T 'Не найден установщик OneDrive для удаления.' 'The OneDrive setup needed for removal was not found.') }
                 Start-Process -FilePath $setup -ArgumentList '/uninstall' -Wait | Out-Null
             }
+            # The OneDrive installer removes its own files a little after it exits.
+            for ($try = 0; $try -lt 15 -and (Test-Path -LiteralPath $client); $try++) { Start-Sleep -Seconds 2 }
             return (Result 0)
         }
         { $_ -in @('S01', 'S03') } {
@@ -1002,7 +1135,9 @@ function Invoke-Step([string]$id, [string]$value) {
             }
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return (Result 11) }
             $command = '"' + $file + '"' + $arguments
-            if ((Read-Value $run $label) -eq $command -and (Startup-Enabled $label)) { return (Result 10) }
+            # Discord adds its own arguments to the entry (--process-start-args "--start-inactive"): that is still its autostart.
+            if ("$(Read-Value $run $label) ".StartsWith("$command ", [StringComparison]::OrdinalIgnoreCase) -and (Startup-Enabled $label)) { return (Result 10) }
+            if (-not $script:apply) { return (Differs (T "Автозапуск $label" "Autostart of $label") $command ("$(Show-Value (Read-Value $run $label)); " + (On-Off (Startup-Enabled $label)))) }
             if ($script:apply) {
                 Write-Value $run $label $command
                 $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
@@ -1022,21 +1157,25 @@ function Invoke-Step([string]$id, [string]$value) {
                     else { Write-Value $entry.Approved $entry.Name ([byte[]](@(3, 0, 0, 0) + $stamp)) }
                 }
             }
-            return (Result 0 (($enabled | ForEach-Object Name) -join ', '))
+            return (Differs (T 'Автозапуск' 'Autostart') (On-Off $false) ((On-Off $true) + " " + (($enabled | ForEach-Object Name) -join ", ")))
         }
         'S22' {
             $adapters = @(Get-CimInstance Win32_VideoController | Where-Object { $_.PNPDeviceID -like 'PCI\*' })
             if ($adapters.Count -lt 2) { return (Result 11) }
-            $targets = @(Installed $data.GpuApps | ForEach-Object {
-                $icon = "$($_.DisplayIcon)".Split(',')[0].Trim('"', ' ')
-                if ($icon -like '*.exe' -and (Test-Path -LiteralPath $icon -PathType Leaf)) { $icon }
-            } | Select-Object -Unique)
+            $targets = @(Installed $data.GpuApps | ForEach-Object { Entry-Program $_ } | Select-Object -Unique)
             if ($targets.Count -eq 0) { return (Result 11) }
             $key = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
             $pending = @($targets | Where-Object { (Read-Value $key $_) -ne 'GpuPreference=2;' })
             if ($pending.Count -eq 0) { return (Result 10) }
-            if ($script:apply) { foreach ($target in $pending) { Write-Value $key $target 'GpuPreference=2;' } }
-            return (Result 0)
+            if ($script:apply) {
+                foreach ($target in $pending) {
+                    Write-Value $key $target 'GpuPreference=2;'
+                    # Versions up to 1.2.0 set this for Steam's uninstaller instead of Steam.
+                    $wrong = Join-Path (Split-Path $target) 'uninstall.exe'
+                    if ((Read-Value $key $wrong) -eq 'GpuPreference=2;') { Remove-ItemProperty -LiteralPath $key -Name $wrong }
+                }
+            }
+            return (Differs $key 'GpuPreference=2;' ((T 'не задано для: ' 'not set for: ') + ($pending -join ', ')))
         }
         'U03' {
             $mode = if ($value -eq 'Скрыть полностью') { 0 } else { 1 }
@@ -1045,7 +1184,12 @@ function Invoke-Step([string]$id, [string]$value) {
         'U07' {
             $state = Pin-State
             if (-not $state.Extra.Count -and -not $state.Missing.Count -and -not $state.Discord) { return (Result 10) }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) {
+                return (Differs (T 'Закрепления' 'Pins') (T 'порядок' 'tidy') (@(
+                    if ($state.Extra.Count) { (T 'лишние: ' 'extra: ') + (($state.Extra | ForEach-Object Name) -join ', ') }
+                    if ($state.Missing.Count) { (T 'нет в «Пуске»: ' 'not in Start: ') + ($state.Missing -join ', ') }
+                    if ($state.Discord) { T 'Discord не на панели задач' 'Discord is not on the taskbar' }) -join '; '))
+            }
             foreach ($item in $state.Extra) {
                 try { $verb = Verb $item '^(Открепить от меню|Открепить от начального|Unpin from Start)'; if ($verb) { $verb.DoIt() } } catch { }
             }
@@ -1066,10 +1210,13 @@ foreach (`$item in @(`$shell.NameSpace('shell:::{4234d49b-0245-4df3-b780-3893943
                 Start-Sleep -Milliseconds 700
                 $state = Pin-State
             }
+            # Windows 11 refuses pin commands from other programs (access denied), and the ConfigureStartPins policy replaces
+            # the user's whole list instead of adding to it. So the rest is for the user, with exact directions.
             $lines = @()
-            if ($state.Missing.Count) { $lines += (T 'Закрепите в «Пуске» (правой кнопкой по приложению → «Закрепить в меню Пуск»): ' 'Pin to Start (right-click the app → Pin to Start): ') + ($state.Missing -join ', ') + '.' }
-            if ($state.Extra.Count) { $lines += (T 'Открепите из «Пуска»: ' 'Unpin from Start: ') + (($state.Extra | ForEach-Object Name) -join ', ') + '.' }
-            if ($state.Discord) { $lines += (T 'Закрепите Discord на панели задач: найдите его в «Пуске» → правой кнопкой → «Закрепить на панели задач».' 'Pin Discord to the taskbar: find it in Start → right-click → Pin to taskbar.') }
+            if ($state.Missing.Count) { $lines += (T 'Закрепить в «Пуске»: откройте «Пуск», начните печатать название, нажмите на приложение правой кнопкой → «Закрепить в меню "Пуск"». Приложения: ' 'Pin to Start: open Start, type the name, right-click the app → Pin to Start. Apps: ') + ($state.Missing -join ', ') + '.' }
+            if ($state.Extra.Count) { $lines += (T 'Убрать из «Пуска»: откройте «Пуск», нажмите на значок правой кнопкой → «Открепить от меню "Пуск"». Приложения: ' 'Remove from Start: open Start, right-click the icon → Unpin from Start. Apps: ') + (($state.Extra | ForEach-Object Name) -join ', ') + '.' }
+            if ($state.Discord) { $lines += (T 'Закрепить Discord на панели задач: найдите его в «Пуске» → правой кнопкой → «Закрепить на панели задач».' 'Pin Discord to the taskbar: find it in Start → right-click → Pin to taskbar.') }
+            if ($lines.Count) { $lines = @(T 'Windows не разрешает программам менять закрепления, это можно сделать только самому.' 'Windows does not let programs change pins; only you can do it.') + $lines }
             if ($lines.Count) { return (Guide 'ms-settings:personalization-start' ($lines -join "`n")) }
             return (Result 13)
         }
@@ -1109,7 +1256,7 @@ foreach (`$item in @(`$shell.NameSpace('shell:::{4234d49b-0245-4df3-b780-3893943
             $wallpapers = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers'
             $type = Read-Value $wallpapers 'BackgroundType'
             if ($type -notin @(2, 3)) { return (Result 10) }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) { return (Differs "$wallpapers\BackgroundType" '0, 1' $type) }
             $image = "$env:SystemRoot\Web\Wallpaper\Windows\img0.jpg"
             if (-not (Test-Path -LiteralPath $image)) { $image = @(Get-ChildItem "$env:SystemRoot\Web\Wallpaper" -Recurse -Filter *.jpg | Select-Object -First 1).FullName }
             $spotlight = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight\Settings'
@@ -1123,7 +1270,7 @@ foreach (`$item in @(`$shell.NameSpace('shell:::{4234d49b-0245-4df3-b780-3893943
             $folder = Join-Path $env:ProgramData 'Microsoft\MapData'
             $size = (@(Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction SilentlyContinue) | Measure-Object Length -Sum).Sum
             if ($size -lt 1MB) { return (Result 11) }
-            if (-not $script:apply) { return (Result 0) }
+            if (-not $script:apply) { return (Differs $folder (T 'пусто' 'empty') ('{0:N0} MB' -f ($size / 1MB))) }
             Write-Value 'HKLM:\SYSTEM\Maps' 'AutoUpdateEnabled' 0
             Stop-Service MapsBroker -Force -ErrorAction SilentlyContinue
             Get-ChildItem -LiteralPath $folder -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue

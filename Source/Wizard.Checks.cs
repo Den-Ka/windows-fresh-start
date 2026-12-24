@@ -27,6 +27,7 @@ namespace WindowsFreshStart
 
         Task<Outcome> Run(Step item, string action, string value)
         {
+            if (IsDone(item) && (action == "check" || action == "apply")) return Task.FromResult(new Outcome { Code = Runner.Already });
             if (item.Batched)
             {
                 if (item.Id == "D09" || item.Id == "U19") return Task.FromResult(DesktopOptions.Configure(item.Id, action == "apply", value));
@@ -34,7 +35,22 @@ namespace WindowsFreshStart
             return Runner.Run(item, action, value, catalog.Root);
         }
 
-        static bool InProcess(Step item) { return item.Batched && (item.Id == "D09" || item.Id == "U19"); }
+        bool InProcess(Step item) { return item.Batched && (item.Id == "D09" || item.Id == "U19" || IsDone(item)); }
+
+        bool IsDone(Step item) { return item.ManualDone && marks.Has(item.Id); }
+
+        // The user's own word that a step Windows cannot report on is done; it can be taken back in the same place.
+        void MarkDone(Step item, bool done)
+        {
+            try { marks.Set(item.Id, done); }
+            catch (Exception error) { Message(L.T("Не удалось сохранить отметку", "Could not save the mark"), error.Message); return; }
+            Write(item.Id, done ? L.T("Отмечено как сделанное вручную", "Marked as done by hand") : L.T("Отметка «сделано» снята", "“Done” mark removed"));
+            unresolved.Remove(item.Id);
+            if (done) probes[item.Id] = new Outcome { Code = Runner.Already };
+            else RecheckOption(item);
+            RefreshRow(item.Id);
+            UpdateFooter();
+        }
 
         // Options that start as Windows has them now, unless the profile says otherwise.
         static bool FollowsWindows(Step item)
@@ -44,26 +60,51 @@ namespace WindowsFreshStart
 
         async Task DetectInProcess(Step item, int version)
         {
-            string found = null;
-            foreach (var choice in item.Choices)
-                if ((await Run(item, "check", choice)).Code == Runner.Already) { found = choice; break; }
-            Detected(item, found, version);
+            Detected(item, await FindCurrent(item), version);
         }
 
-        // The option Windows has now becomes the shown value. If it could not be told, the step is not ticked
-        // (unless the profile ticked it) and is checked as usual with the catalog's value.
-        void Detected(Step item, string choice, int version)
+        // The option of one step that Windows has now, or null when none matches.
+        async Task<string> FindCurrent(Step item)
         {
-            fromWindows.Remove(item.Id);
-            if (OptionVersion(item.Id) != version) return; // the user already picked something
-            if (choice == null || !item.Choices.Contains(choice))
+            if (!InProcess(item))
             {
-                var preference = catalog.Profile.For(item.Id);
-                if (preference.Selected == null && !preference.Always) selected[item.Id] = false;
-                checking.Remove(item.Id);
-                RecheckOption(item);
-                return;
+                var answers = await Runner.Check(item.File, new Dictionary<string, string> { { item.Id, String.Join("\n", item.Choices) } }, catalog.Root, "current");
+                Outcome answer;
+                return answers.TryGetValue(item.Id, out answer) && answer.Code == Runner.Ready ? answer.Output : null;
             }
+            foreach (var choice in item.Choices)
+                if ((await Run(item, "check", choice)).Code == Runner.Already) return choice;
+            return null;
+        }
+
+        // Without its tick a step is left alone, so its option goes back to what Windows has now.
+        async void ShowWindowsNow(Step item)
+        {
+            if (preview || halted || running || !FollowsWindows(item) || fromWindows.Contains(item.Id)) return;
+            string now;
+            if (windowsNow.TryGetValue(item.Id, out now) && now == values[item.Id]) return;
+            int version = optionVersions[item.Id] = OptionVersion(item.Id) + 1;
+            catalog.Profile.For(item.Id).Value = null;
+            probes.Remove(item.Id);
+            checking.Add(item.Id);
+            RefreshRow(item.Id);
+            rechecksInFlight++;
+            UpdateFooter();
+            try
+            {
+                if (now == null) now = await FindCurrent(item);
+                if (!closed && !selected[item.Id]) Detected(item, now, version);
+                else if (!closed && OptionVersion(item.Id) == version) RecheckOption(item);
+            }
+            finally
+            {
+                rechecksInFlight--;
+                if (!closed) UpdateFooter();
+            }
+        }
+
+        void ShowOption(Step item, string choice)
+        {
             values[item.Id] = choice;
             settingCurrent = true;
             try
@@ -74,6 +115,25 @@ namespace WindowsFreshStart
                 if (toggles.TryGetValue(item.Id, out toggle)) toggle.On = choice == item.Choices[0];
             }
             finally { settingCurrent = false; }
+        }
+
+        // The option Windows has now becomes the shown value. If it could not be told, the step is not ticked
+        // (unless the profile ticked it) and is checked as usual: a switch shows "off", a list keeps the catalog's value.
+        void Detected(Step item, string choice, int version)
+        {
+            fromWindows.Remove(item.Id);
+            if (OptionVersion(item.Id) != version) return; // the user already picked something
+            if (choice == null || !item.Choices.Contains(choice))
+            {
+                var preference = catalog.Profile.For(item.Id);
+                if (preference.Selected == null && !preference.Always) selected[item.Id] = false;
+                windowsNow.Remove(item.Id);
+                if (item.Toggle) ShowOption(item, item.Choices[1]);
+                checking.Remove(item.Id);
+                RecheckOption(item);
+                return;
+            }
+            ShowOption(item, choice);
             Accept(item.Id, new Outcome { Code = Runner.Already }, version);
         }
 
@@ -88,6 +148,13 @@ namespace WindowsFreshStart
             checking.Remove(id);
             if (outcome == null || OptionVersion(id) != version) return;
             probes[id] = outcome;
+            var item = catalog.Steps.FirstOrDefault(s => s.Id == id);
+            string now;
+            if (item != null && FollowsWindows(item))
+            {
+                if (outcome.Code == Runner.Already) windowsNow[id] = values[id];
+                else if (outcome.Code != Runner.Ready || (windowsNow.TryGetValue(id, out now) && now == values[id])) windowsNow.Remove(id);
+            }
             RefreshRow(id);
         }
 

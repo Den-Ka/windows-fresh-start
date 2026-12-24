@@ -44,8 +44,48 @@ namespace WindowsFreshStart
         bool NeedsAttention(Step item)
         {
             if (!Pending(item)) return false;
-            Outcome outcome;
-            return unresolved.Contains(item.Id) || probes.TryGetValue(item.Id, out outcome) && outcome.Code != Runner.Ready;
+            var outcome = Shown(item.Id);
+            return unresolved.Contains(item.Id) || outcome != null && outcome.Code != Runner.Ready;
+        }
+
+        // The check result as the row shows it. Only Edge differs: its handler sees Windows as it is now, while the row
+        // speaks about the coming run, where a ticked browser is installed first and the user is asked to pick it.
+        Outcome Shown(string id)
+        {
+            Outcome outcome, browser;
+            if (!probes.TryGetValue(id, out outcome)) return null;
+            if (id != "A42" || outcome.Code != Runner.Blocked || !(preview || AppDefaults.EdgeIsDefault())) return outcome;
+            bool ticked = selected.ContainsKey("I01") && selected["I01"];
+            bool installed = probes.TryGetValue("I01", out browser) && Finished(browser);
+            string present = ticked && installed ? values["I01"] : null;
+            if (present == null && !preview)
+            {
+                var other = AppDefaults.AnyBrowser();
+                if (other != null) present = other.Name;
+            }
+            return EdgePlan(ticked && !installed ? values["I01"] : null, present);
+        }
+
+        // Links still open in Edge. "coming" is the browser ticked for installation, "present" another one already here.
+        internal static Outcome EdgePlan(string coming, string present)
+        {
+            if (!String.IsNullOrEmpty(coming)) return new Outcome { Code = Runner.Ready,
+                Output = L.T("Edge будет удалён после установки ", "Edge will be removed after installing ") + coming + L.T(". Мастер попросит сделать его браузером по умолчанию.", ". The app will ask you to make it the default browser.") };
+            if (!String.IsNullOrEmpty(present)) return new Outcome { Code = Runner.Ready,
+                Output = present + L.T(" уже установлен, но ссылки пока открывает Edge. Во время применения мастер попросит выбрать браузер по умолчанию и затем удалит Edge.", " is already installed, but Edge still opens links. While applying, the app asks you to pick the default browser and then removes Edge.") };
+            return new Outcome { Code = Runner.Blocked,
+                Output = L.T("Другого браузера нет, поэтому Edge удалить нельзя. Отметьте браузер в разделе «Установка программ».", "There is no other browser, so Edge cannot be removed. Tick a browser on the “Install programs” page.") };
+        }
+
+        // The word beside a switch: what Windows has now, or what the ticked step will make of it.
+        string SwitchCaption(string id, bool on)
+        {
+            string state = on ? L.T("вкл.", "on") : L.T("откл.", "off");
+            string now;
+            bool known = windowsNow.TryGetValue(id, out now);
+            if (known && now == values[id]) return L.T("Сейчас ", "Now ") + state;
+            if (selected[id]) return L.T("Станет ", "Will be ") + state;
+            return on ? L.T("Вкл.", "On") : L.T("Откл.", "Off");
         }
 
         static string Plural(int count, string one, string few, string many)
@@ -118,14 +158,23 @@ namespace WindowsFreshStart
 
         void RefreshRow(string id)
         {
+            if (id == "I01") RefreshRow("A42");   // what the Edge row promises depends on the browser choice
             Row row;
             if (!rows.TryGetValue(id, out row)) return;
             if (row.Check.Checked != selected[id]) row.Check.Checked = selected[id];
             ToggleSwitch toggle;
-            if (toggles.TryGetValue(id, out toggle)) toggle.Tag = selected[id] ? "armed" : null;   // blue only when it will be applied
+            if (toggles.TryGetValue(id, out toggle))
+            {
+                toggle.Tag = selected[id] ? "armed" : null;   // blue only when it will be applied
+                toggle.Content = SwitchCaption(id, toggle.On);
+            }
+            ActionButton doneButton;
+            if (doneButtons.TryGetValue(id, out doneButton)) doneButton.Text = IsDone(row.Step) ? L.T("Снять отметку", "Remove mark") : L.T("Уже сделано", "Already done");
             row.Panel.Active = runningId == id;
-            Outcome outcome;
-            probes.TryGetValue(id, out outcome);
+            var outcome = Shown(id);
+            Outcome raw;
+            bool plan = id == "A42" && selected[id] && probes.TryGetValue(id, out raw) && raw != outcome;   // the row speaks about the coming run
+            if (id == "A42") row.Text.Subtitle = plan ? outcome.Message : row.Step.Description;
             ChipKind kind = ChipKind.None;
             string text = null, tip = null;
             if (runningId == id)
@@ -146,9 +195,10 @@ namespace WindowsFreshStart
                     case Runner.Ready:
                         // Will change on «Применить»: says what, no tooltip needed.
                         if (selected[id]) { kind = ChipKind.Pending; text = row.Installer ? L.T("Будет установлено", "Will be installed") : row.Step.Stage == Catalog.RemoveStage ? L.T("Будет удалено", "Will be removed") : L.T("Будет изменено", "Will change"); }
+                        if (plan) tip = reason;
                         break;
                     case Runner.Already:
-                        kind = ChipKind.Done; text = row.Installer ? L.T("Установлено", "Installed") : L.T("Настроено", "Set"); break;
+                        kind = ChipKind.Done; text = row.Installer ? L.T("Установлено", "Installed") : IsDone(row.Step) ? L.T("Сделано вручную", "Done by hand") : L.T("Настроено", "Set"); break;
                     case Runner.Verified:
                         kind = ChipKind.Done; text = L.T("Готово", "Done"); break;
                     case Runner.NoTarget:

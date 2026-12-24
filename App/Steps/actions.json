@@ -180,7 +180,7 @@
     "I10": { "Name": "^Steam$", "Url": "https://store.steampowered.com/about/", "Child": "steam.exe", "Package": "Valve.Steam" },
     "I11": { "Name": "^Epic Games Launcher", "Url": "https://store.epicgames.com/download", "Child": "Portal\\Binaries\\Win64\\EpicGamesLauncher.exe", "Package": "EpicGames.EpicGamesLauncher" },
     "I12": { "Name": "^GOG GALAXY", "Url": "https://www.gog.com/galaxy", "Package": "GOG.Galaxy" },
-    "I13": { "Name": "^Telegram Desktop", "Url": "https://desktop.telegram.org/", "Package": "Telegram.TelegramDesktop" },
+    "I13": { "Name": "^Telegram Desktop", "StartName": "^Telegram$", "Url": "https://desktop.telegram.org/", "Package": "Telegram.TelegramDesktop" },
     "I14": { "Name": "^Spotify", "Url": "https://www.spotify.com/download/windows/", "Appx": "SpotifyAB.SpotifyMusic", "Store": "9NCBCSZSJRSB" },
     "I15": { "Name": "^OBS Studio", "Url": "https://obsproject.com/download", "Package": "OBSProject.OBSStudio" },
     "I16": { "Name": "^ShareX", "Url": "https://getsharex.com/downloads", "Package": "ShareX.ShareX" },
@@ -203,7 +203,7 @@
         { "Field": "ProjectsPath", "File": "%APPDATA%\\UnityHub\\projectDir.json", "Property": "directoryPath" }
       ]
     },
-    "I26": { "Name": "^JetBrains Rider", "Url": "https://www.jetbrains.com/rider/download/", "Child": "bin\\rider64.exe", "Package": "JetBrains.Rider" },
+    "I26": { "Name": "^JetBrains Rider", "StartName": "^(JetBrains )?Rider( |$)", "Url": "https://www.jetbrains.com/rider/download/", "Child": "bin\\rider64.exe", "Package": "JetBrains.Rider" },
     "I27": { "Name": "^GitHub Desktop", "Url": "https://desktop.github.com/download/", "Child": "GitHubDesktop.exe", "Package": "GitHub.GitHubDesktop" },
     "I28": { "Name": "^Battle\\.net", "Url": "https://download.battle.net/en-us/desktop", "Child": "Battle.net.exe", "Package": "Blizzard.BattleNet" },
     "I29": { "Name": "^Codex$", "Url": "https://apps.microsoft.com/detail/9PLM9XGG6VKS", "Appx": "OpenAI.Codex", "Store": "9PLM9XGG6VKS" },
@@ -239,7 +239,7 @@
     "Packages": "^(SpotifyAB\\.SpotifyMusic|MSTeams|MicrosoftTeams|Microsoft\\.OutlookForWindows)_"
   },
   "Pins": {
-    "Keep": "^(Paint|Блокнот|Notepad|Калькулятор|Calculator|Часы|Clock|Настройки|Параметры|Settings|Steam|Epic Games Launcher|Battle\\.net|Unity Hub|JetBrains Rider.*|Rider|Codex|Claude)$",
+    "Keep": "^(Paint|Блокнот|Notepad|Калькулятор|Calculator|Часы|Clock|Настройки|Параметры|Settings|Claude)$",
     "Want": ["Paint", "Блокнот|Notepad", "Калькулятор|Calculator", "Часы|Clock", "Настройки|Параметры|Settings", "Unity Hub", "JetBrains Rider.*|Rider", "Steam", "Epic Games Launcher", "Battle\\.net", "Codex", "Claude"]
   },
   "GpuApps": "^(Steam|Epic Games Launcher|Battle\\.net|GOG GALAXY|Unity Hub|JetBrains Rider|OBS Studio)",

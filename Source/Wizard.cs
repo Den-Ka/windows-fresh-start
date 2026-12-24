@@ -27,6 +27,7 @@ namespace WindowsFreshStart
         internal ResultKind Kind;
         internal string Text;
         internal string Target;
+        internal Step Step;      // set for a step the user can mark as done
     }
 
     // A themed dialog window. Result holds the word of the button that closed it (null when closed otherwise).
@@ -90,6 +91,9 @@ namespace WindowsFreshStart
         readonly Dictionary<string, int> optionVersions = new Dictionary<string, int>();
         readonly Dictionary<string, ChoiceBox> dropdowns = new Dictionary<string, ChoiceBox>();
         readonly Dictionary<string, ToggleSwitch> toggles = new Dictionary<string, ToggleSwitch>();
+        readonly Dictionary<string, ActionButton> doneButtons = new Dictionary<string, ActionButton>();
+        readonly Dictionary<string, string> windowsNow = new Dictionary<string, string>();   // the option Windows has now, where the checks could tell
+        readonly DoneMarks marks;
         readonly List<FrameworkElement> settingControls = new List<FrameworkElement>();   // locked while Windows is being checked
         readonly HashSet<string> fromWindows = new HashSet<string>();   // options with no saved value: shown as Windows has them now
         readonly List<Choice> keyboardChoices = new List<Choice>();
@@ -134,6 +138,7 @@ namespace WindowsFreshStart
             System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(Dispatcher));
             this.catalog = catalog;
             this.preview = preview;
+            marks = new DoneMarks(preview ? null : Path.Combine(AppFolders.Profile, "done-by-hand.json"), DoneMarks.ThisWindows());
             WindowsTheme.Read();
             Icon = AppLogo.Source;
             Background = WindowsTheme.Background;
@@ -149,7 +154,8 @@ namespace WindowsFreshStart
             {
                 var preference = catalog.Profile.For(item.Id);
                 selected[item.Id] = preference.Always || (preference.Selected ?? item.Default);
-                values[item.Id] = preference.Value ?? item.Value ?? (item.Choices == null ? "" : item.Choices.FirstOrDefault() ?? "");
+                // Until the first check a switch without a catalog value stands on "off": it must not claim what nobody has read yet.
+                values[item.Id] = preference.Value ?? item.Value ?? (item.Choices == null ? "" : item.Toggle ? item.Choices.LastOrDefault() ?? "" : item.Choices.FirstOrDefault() ?? "");
                 // A saved profile wins. Without one, the option starts as Windows has it now (found by the first check).
                 // Steps that were one-way actions before keep their old meaning for profiles that ticked them.
                 bool legacy = item.Toggle && item.Value != null && (preference.Selected == true || preference.Always);
@@ -188,6 +194,29 @@ namespace WindowsFreshStart
             if (Application.Current != null) Application.Current.SessionEnding += (s, e) => allowClose = true;
         }
 
+        // Installers an earlier run could not delete because they were still open. Skipped while another copy of the app may be using one.
+        void CleanInstallers()
+        {
+            try
+            {
+                string folder = Path.Combine(AppFolders.Profile, "Temp");
+                var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "installer-*") : new string[0];
+                if (files.Length == 0) return;
+                using (var self = Process.GetCurrentProcess())
+                    for (int wait = 0; Process.GetProcessesByName(self.ProcessName).Length > 1; wait++)
+                    {
+                        if (wait == 15) return;
+                        Thread.Sleep(100);   // the copy that asked for administrator rights is just closing
+                    }
+                foreach (string file in files)
+                {
+                    try { File.Delete(file); Write("CLEANUP", L.T("Удалён старый установщик: ", "Deleted an old installer: ") + Path.GetFileName(file)); }
+                    catch (Exception error) { Write("CLEANUP", error.Message); }
+                }
+            }
+            catch (Exception error) { Write("CLEANUP", error.Message); }
+        }
+
         void OpenLog()
         {
             try
@@ -196,6 +225,7 @@ namespace WindowsFreshStart
                 log = new StreamWriter(new FileStream(logPath, FileMode.CreateNew), new UTF8Encoding(false)) { AutoFlush = true };
                 Write("SESSION", L.T("Начало Windows Fresh Start", "Windows Fresh Start started"));
                 foreach (var error in catalog.Errors) Write("CATALOG", error);
+                CleanInstallers();
                 if (!catalog.ProfileValid) throw new InvalidDataException(L.T("Проверьте файл Profile\\force-profile.json.", "Check the file Profile\\force-profile.json."));
             }
             catch (Exception error)

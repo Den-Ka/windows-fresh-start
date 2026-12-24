@@ -149,9 +149,9 @@ namespace WindowsFreshStart
         }
 
         // Edge may only go once another browser handles links. Windows lets only the user pick it, so open that page and wait.
-        async Task WaitForDefaultBrowser()
+        // Returns why Edge stays, or null when another browser is the default now.
+        string WaitForDefaultBrowser()
         {
-            if (!AppDefaults.EdgeIsDefault()) return;
             AppDefaults target = null;
             try
             {
@@ -159,26 +159,38 @@ namespace WindowsFreshStart
                 target = (browserChosen ? AppDefaults.Find("I01", values["I01"]) : null) ?? AppDefaults.AnyBrowser();
             }
             catch (Exception error) { Write("A42/DEFAULT", error.Message); }
-            if (target == null) return;
-            try { Process.Start(new ProcessStartInfo(target.Uri) { UseShellExecute = true }); }
-            catch (Exception error) { Write("A42/DEFAULT", error.Message); return; }
+            if (target == null) return L.T("Другого браузера в системе нет, поэтому Edge оставлен.", "There is no other browser on this PC, so Edge was left in place.");
             string before = status.Text;
-            status.Text = L.T("Сделайте ", "Make ") + target.Name + L.T(" браузером по умолчанию в открывшемся окне. Чтобы пропустить удаление Edge, нажмите «Остановить».", " your default browser in the window that opened. To skip removing Edge, press “Stop”.");
+            status.Text = L.T("Ждём, когда вы выберете браузер по умолчанию…", "Waiting for you to choose the default browser…");
             Write("A42", L.T("Ждём выбор браузера по умолчанию: ", "Waiting for the default browser choice: ") + target.Name);
-            var deadline = DateTime.UtcNow.AddMinutes(10);
-            while (!cancelRequested && !closed && DateTime.UtcNow < deadline && AppDefaults.EdgeIsDefault())
-                await Task.Delay(1000);
-            if (!AppDefaults.EdgeIsDefault() && browserDefault != null)
+            bool chosen = AskDefaultBrowser(target);
+            Write("A42", chosen ? L.T("Браузер выбран, продолжаем", "The browser is chosen, going on") : L.T("Браузер не выбран", "No browser was chosen"));
+            status.Text = before;
+            if (!chosen) return L.T("Edge оставлен: ссылки по-прежнему открывает он. Чтобы удалить его, выберите другой браузер по умолчанию и примените пункт снова.", "Edge was left in place because it still opens links. To remove it, choose another default browser and apply the step again.");
+            if (browserDefault != null)
             {
                 results.Remove(browserDefault);
                 browserDefault = null;
             }
-            status.Text = before;
+            return null;
+        }
+
+        // The step ran, but the check after it still sees the old state: say what was expected and what was read.
+        // A restart or a second run is suggested only where it can help: installers and removals may finish later.
+        string Unconfirmed(Step item, Outcome verify)
+        {
+            string text = L.T("Действие выполнено, но проверка не подтвердила результат.", "The action ran, but the check did not confirm the result.");
+            string option = item.Choices != null && item.Choices.Contains(values[item.Id]) ? catalog.ChoiceLabel(values[item.Id]) : null;
+            if (verify.Message.Length != 0) text += "\n" + verify.Message;
+            else if (option != null) text += "\n" + L.T("Ожидалось: ", "Expected: ") + option + L.T("; Windows показывает другое состояние.", "; Windows shows another state.");
+            if (item.Stage == Catalog.InstallStage) text += "\n" + L.T("Если окно установщика ещё открыто, дождитесь его и нажмите «Применить» снова.", "If the installer's window is still open, let it finish and press “Apply” again.");
+            else if (item.Stage == Catalog.RemoveStage) text += "\n" + L.T("Удаление может завершиться после перезагрузки.", "The removal may finish after a restart.");
+            return text;
         }
 
         async Task<RunResult> Execute(Step item)
         {
-            var result = new RunResult { Title = item.Title };
+            var result = new RunResult { Title = item.Title, Step = item };
             try
             {
                 if (item.Id == "D15" && String.Equals(values[item.Id], Environment.MachineName, StringComparison.OrdinalIgnoreCase))
@@ -186,7 +198,17 @@ namespace WindowsFreshStart
                     result.Kind = ResultKind.Already;
                     return result;
                 }
-                if (item.Id == "A42" && (await Run(item, "check")).Code == Runner.Blocked) await WaitForDefaultBrowser();
+                if (item.Id == "A42" && AppDefaults.EdgeIsDefault() && (await Run(item, "check")).Code == Runner.Blocked)
+                {
+                    string stays = WaitForDefaultBrowser();
+                    if (stays != null)
+                    {
+                        probes[item.Id] = new Outcome { Code = Runner.Blocked, Output = stays };
+                        result.Kind = ResultKind.Blocked;
+                        result.Text = stays;
+                        return result;
+                    }
+                }
                 var check = await Run(item, "check");
                 Write(item.Id, L.T("Проверка: ", "Check: ") + CodeName(check.Code), check.Message);
                 Outcome final = check;
@@ -201,8 +223,7 @@ namespace WindowsFreshStart
                     {
                         var verify = await Run(item, "check");
                         Write(item.Id, L.T("Проверка после: ", "Check after: ") + CodeName(verify.Code), verify.Message);
-                        final = verify.Code == Runner.Ready ? new Outcome { Code = -4,
-                            Error = L.T("Действие выполнено, но Windows пока не показывает результат. Возможно, нужна перезагрузка или повторный запуск.", "The action ran, but Windows does not show the result yet. A restart or another run may be needed.") } : verify;
+                        final = verify.Code == Runner.Ready ? new Outcome { Code = -4, Error = Unconfirmed(item, verify) } : verify;
                         if (verify.Code == Runner.Already || verify.Code == Runner.NoTarget)
                         {
                             probes[item.Id] = verify;

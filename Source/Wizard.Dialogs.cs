@@ -114,6 +114,44 @@ namespace WindowsFreshStart
             return dialog.Result == "ok";
         }
 
+        // Stays open while the user picks the default browser in Windows Settings, and closes by itself once Edge is no longer it.
+        // Returns false when the user skipped the choice or never made it.
+        bool AskDefaultBrowser(AppDefaults target)
+        {
+            var dialog = BuildBrowserWait(target.Name, () => Open(target.Uri));
+            var deadline = DateTime.UtcNow.AddMinutes(10);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (s, e) => { if (!AppDefaults.EdgeIsDefault() || DateTime.UtcNow > deadline) dialog.Close(); };
+            dialog.ContentRendered += (s, e) => { Open(target.Uri); timer.Start(); };
+            dialog.ShowDialog();
+            timer.Stop();
+            return !AppDefaults.EdgeIsDefault();
+        }
+
+        Dialog BuildBrowserWait(string browser, Action open)
+        {
+            var dialog = new Dialog(this, L.T("Выберите браузер", "Choose your browser"), 480, 360) { Topmost = true };
+            Grid layout;
+            var bar = DialogLayout(dialog, L.T("Сделайте ", "Make ") + browser + L.T(" браузером по умолчанию", " your default browser"),
+                L.T("Edge можно удалить, только когда ссылки открывает другой браузер. Выбрать его Windows разрешает только вам.\n\n1. В открывшихся «Параметрах» нажмите «По умолчанию» (или «Установить по умолчанию») рядом с ",
+                    "Edge can be removed only when another browser opens links, and Windows lets only you choose it.\n\n1. In the Settings window that opened, press “Set default” next to ") + browser +
+                L.T(".\n2. Больше ничего нажимать не нужно: мастер заметит выбор и продолжит сам.\n\n«Пропустить» оставит Edge на месте.",
+                    ".\n2. Nothing else to press: the app notices the choice and goes on by itself.\n\n“Skip” leaves Edge in place."), out layout);
+            var settings = new ActionButton { Text = L.T("↗ Открыть «Параметры»", "↗ Open Settings"), MinHeight = 36 };
+            settings.Click += (s, e) => open();
+            var skip = dialog.Button(L.T("Пропустить", "Skip"), "skip", false);
+            skip.MinHeight = 36;
+            skip.Margin = new Thickness(0, 0, 8, 0);
+            skip.IsCancel = true;
+            AddButton(bar, settings);
+            AddButton(bar, skip);
+            // In the corner, so that it does not cover the Settings window.
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = SystemParameters.WorkArea.Right - 480 - 40;
+            dialog.Top = SystemParameters.WorkArea.Bottom - 360 - 70;
+            return dialog;
+        }
+
         bool Confirm(List<Step> queue)
         {
             var dialog = BuildConfirm(queue);
@@ -261,13 +299,28 @@ namespace WindowsFreshStart
                         text.Children.Add(new TextBlock { Text = entry.Text, Foreground = WindowsTheme.Muted, FontSize = Styles.Small,
                             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
                     row.Put(text, 0);
+                    var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                     if (!String.IsNullOrEmpty(entry.Target) && SafeTarget(entry.Target))
                     {
                         string target = entry.Target;
                         var open = new ActionButton { Text = L.T("↗ Открыть", "↗ Open"), Margin = new Thickness(12, 0, 0, 0) };
                         open.Click += (s, e) => Open(target);
-                        row.Put(open, 1);
+                        buttons.Children.Add(open);
                     }
+                    if (entry.Step != null && entry.Step.ManualDone && !IsDone(entry.Step))
+                    {
+                        var finished = entry;
+                        var mark = new ActionButton { Text = L.T("Сделано", "Done"), Margin = new Thickness(8, 0, 0, 0) };
+                        mark.Click += (s, e) => {
+                            MarkDone(finished.Step, true);
+                            if (!IsDone(finished.Step)) return;
+                            finished.Kind = ResultKind.Applied;
+                            mark.Text = L.T("✓ Отмечено", "✓ Marked");
+                            mark.IsEnabled = false;
+                        };
+                        buttons.Children.Add(mark);
+                    }
+                    if (buttons.Children.Count != 0) row.Put(buttons, 1);
                     card.Add(row);
                 }
                 list.Children.Add(card);
